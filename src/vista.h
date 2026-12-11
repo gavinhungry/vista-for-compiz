@@ -115,7 +115,6 @@ class VistaScreen :
     CompRect work;
     vista::Backdrop backdrop;
     mutable vista::Offscreen::Behind behindInfo;
-    vista::Label buildLabel;
     bool backdropStale;
     vista::Rect area;
 

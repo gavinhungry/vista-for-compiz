@@ -45,11 +45,6 @@
           <_long>Draw each shrunk window at full size first, then scale it down as one picture, so its text and decoration stay smooth. Turn off if windows don't show in the overview.</_long>
           <default>true</default>
         </option>
-        <option name="show_build_id" type="bool">
-          <_short>Show Build ID</_short>
-          <_long>Show the commit the plugin was built from in a corner of the overview, to check which build is running</_long>
-          <default>false</default>
-        </option>
         <option name="animations" type="bool">
           <_short>Animations</_short>
           <_long>Animate opening and closing the overview, and the windows in it</_long>

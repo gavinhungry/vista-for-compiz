@@ -48,7 +48,6 @@ In CompizConfig Settings Manager, under "Vista":
 | Show Minimized Windows | on              | Show minimized windows as cards             |
 | Animations             | on              | Animate opening, closing and hover          |
 | Smooth Window Scaling  | on              | Shrink windows smoothly (see below)         |
-| Show Build ID          | off             | Show the commit built from, bottom right    |
 
 With Smooth Window Scaling, each shrunk window is drawn at full size
 offscreen, then scaled down as one picture, so its text and decoration stay
@@ -73,9 +72,7 @@ cmake --install build
 
 By default this installs to `~/.compiz-1`. Enable "Vista" in CompizConfig
 Settings Manager afterwards. After installing an update, untick and tick it
-again to load the new build. Compiz's log names the commit
-each build came from (`vista f1cef40`), and so does the overview with "Show
-Build ID" on; `-dirty` means it had uncommitted changes.
+again to load the new build.
 
 Development
 -----------
