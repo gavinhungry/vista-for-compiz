@@ -79,7 +79,9 @@ cmake --install build
 
 By default this installs to `~/.compiz-1`. Enable "Vista" in CompizConfig
 Settings Manager afterwards. After installing an update, untick and tick it
-again to load the new build.
+again to load the new build. If the update adds options, restart compiz
+(`compiz --replace &`) and CCSM as well: they only learn a plugin's options
+when they start, and until then a new option keeps its default.
 
 Development
 -----------

@@ -18,7 +18,7 @@ class SearchBox
 {
   public:
     static const int WIDTH = 360;
-    static const int HEIGHT = 36;
+    static const int HEIGHT = 38;
 
     /* Which part of the box is at a point. */
     enum class Hit

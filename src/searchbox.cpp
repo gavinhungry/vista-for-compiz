@@ -12,12 +12,14 @@ namespace vista
 namespace
 {
 
-/* As GNOME Shell's entries: the padding inside the pill, and the icons'
- * size and the space either side of them. */
-const int PADDING = 9;
-const int ICON_SIZE = 16;
+/* The padding inside the pill, and the icons' size and the space either
+ * side of them. */
+const int PADDING = 14;
+const int ICON_SIZE = 12;
 const int ICON_MARGIN = 4;
-const int FONT_SIZE = 14;
+const int FONT_SIZE = 12;
+/* The clear button's round highlight on hover. */
+const double CLEAR_HIGHLIGHT_RADIUS = 12;
 /* Between the caret and the placeholder. */
 const int PLACEHOLDER_GAP = 2;
 const char *PLACEHOLDER = "Type to filter windows";
@@ -61,38 +63,33 @@ setForeground (cairo_t *cr, double alpha)
   cairo_set_source_rgba (cr, FOREGROUND[0], FOREGROUND[1], FOREGROUND[2], alpha);
 }
 
-/* GNOME's edit-find icon: a lens with a handle down to the right, centered
- * at (cx, cy). */
+/* A magnifying glass: a lens with a handle down to the right, about
+ * ICON_SIZE across, centered at (cx, cy). */
 void
 searchIcon (cairo_t *cr, double cx, double cy)
 {
-  cairo_set_line_width (cr, 2);
+  cairo_set_line_width (cr, 1.5);
   cairo_set_line_cap (cr, CAIRO_LINE_CAP_ROUND);
   cairo_new_path (cr);
-  cairo_arc (cr, cx - 1.5, cy - 1.5, 5, 0, 2 * M_PI);
+  cairo_arc (cr, cx - 1, cy - 1, 3.75, 0, 2 * M_PI);
   cairo_stroke (cr);
-  cairo_move_to (cr, cx + 2.5, cy + 2.5);
-  cairo_line_to (cr, cx + 6.5, cy + 6.5);
+  cairo_move_to (cr, cx + 1.9, cy + 1.9);
+  cairo_line_to (cr, cx + 4.75, cy + 4.75);
   cairo_stroke (cr);
 }
 
-/* GNOME's edit-clear icon: a disc with a cross cut out of it. */
+/* A plain cross, centered at (cx, cy). */
 void
 clearIcon (cairo_t *cr, double cx, double cy)
 {
-  cairo_new_path (cr);
-  cairo_arc (cr, cx, cy, 7.5, 0, 2 * M_PI);
-  cairo_fill (cr);
-  cairo_save (cr);
-  cairo_set_operator (cr, CAIRO_OPERATOR_CLEAR);
-  cairo_set_line_width (cr, 1.75);
+  cairo_set_line_width (cr, 1.5);
   cairo_set_line_cap (cr, CAIRO_LINE_CAP_ROUND);
-  cairo_move_to (cr, cx - 3, cy - 3);
-  cairo_line_to (cr, cx + 3, cy + 3);
-  cairo_move_to (cr, cx + 3, cy - 3);
-  cairo_line_to (cr, cx - 3, cy + 3);
+  cairo_new_path (cr);
+  cairo_move_to (cr, cx - 4, cy - 4);
+  cairo_line_to (cr, cx + 4, cy + 4);
+  cairo_move_to (cr, cx + 4, cy - 4);
+  cairo_line_to (cr, cx - 4, cy + 4);
   cairo_stroke (cr);
-  cairo_restore (cr);
 }
 
 }
@@ -206,6 +203,14 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
   bool clear = !field.empty ();
   if (clear)
   {
+    /* Hovered, it's lit up like GNOME's flat buttons. */
+    if (hover == Hit::Clear)
+    {
+      cairo_new_path (cr);
+      cairo_arc (cr, w - iconCenter, h / 2.0, CLEAR_HIGHLIGHT_RADIUS, 0, 2 * M_PI);
+      setForeground (cr, 0.1);
+      cairo_fill (cr);
+    }
     setForeground (cr, hover == Hit::Clear ? 1 : DIM);
     clearIcon (cr, w - iconCenter, h / 2.0);
   }
