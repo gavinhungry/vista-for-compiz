@@ -2,6 +2,7 @@
 #define VISTA_VISTA_H
 
 #include <memory>
+#include <set>
 #include <vector>
 
 #include <core/core.h>
@@ -78,6 +79,8 @@ class VistaScreen :
 
     void windowGone (CompWindow *);
     void windowRestored (CompWindow *);
+    void windowMapped (CompWindow *);
+    void windowMoved (CompWindow *, bool resized);
 
     CompositeScreen *cScreen;
     GLScreen *gScreen;
@@ -122,6 +125,8 @@ class VistaScreen :
     Window hovered;
     Window highlight;
     Window pressed;
+    /* Windows asked to close from the overview. */
+    std::set<Window> closing;
     unsigned int pressedButton;
     bool inDamage;
 };
@@ -138,6 +143,8 @@ class VistaWindow :
     bool glPaint (const GLWindowPaintAttrib &, const GLMatrix &,
                   const CompRegion &, unsigned int) override;
     void windowNotify (CompWindowNotify) override;
+    void resizeNotify (int, int, int, int) override;
+    void moveNotify (int, int, bool) override;
 
     void setHooks (bool);
 

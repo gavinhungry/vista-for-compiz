@@ -144,6 +144,7 @@ VistaScreen::open ()
   }
 
   pressed = None;
+  closing.clear ();
   detailFrom = detail;
   openness.retarget (1, optionGetAnimations (), DURATION, now);
   cScreen->damageScreen ();
@@ -453,6 +454,60 @@ VistaScreen::windowRestored (CompWindow *w)
   cScreen->damageScreen ();
 }
 
+/* A window appeared. If it belongs to one asked to close (a "save
+ * changes?" dialog, say), the overview gives way to it. Otherwise, if it
+ * would have been in the overview, it eases into a new layout from where
+ * it is. */
+void
+VistaScreen::windowMapped (CompWindow *w)
+{
+  if (!grab || findItem (w->id ()))
+    return;
+
+  for (Window id : closing)
+  {
+    CompWindow *owner = screen->findWindow (id);
+    if (w->transientFor () == id ||
+        (owner && w->clientLeader () && w->clientLeader () == owner->clientLeader ()))
+    {
+      close ();
+      w->activate ();
+      return;
+    }
+  }
+
+  if (!isCandidate (w))
+    return;
+  now = Clock::now ();
+  CompRect r = w->borderRect ();
+  Item item;
+  item.id = w->id ();
+  item.frame = Rect { r.x1 (), r.y1 (), r.x2 (), r.y2 () };
+  item.from = item.to = item.prevTo = toRectF (r);
+  items.push_back (item);
+  relayout (optionGetAnimations ());
+  cScreen->damageScreen ();
+}
+
+/* A window moved or changed size: it returns to where it is now, and a new
+ * size needs a new layout. */
+void
+VistaScreen::windowMoved (CompWindow *w, bool resized)
+{
+  Item *item = findItem (w->id ());
+  if (!item || item->card)
+    return;
+  CompRect r = w->borderRect ();
+  item->frame = Rect { r.x1 (), r.y1 (), r.x2 (), r.y2 () };
+  item->from = toRectF (r);
+  if (resized && grab)
+  {
+    now = Clock::now ();
+    relayout (optionGetAnimations ());
+  }
+  cScreen->damageScreen ();
+}
+
 void
 VistaScreen::handleEvent (XEvent *event)
 {
@@ -497,7 +552,10 @@ VistaScreen::handleEvent (XEvent *event)
           else if (event->xbutton.button == Button2)
           {
             if (CompWindow *w = screen->findWindow (id))
+            {
+              closing.insert (id);
               w->close (screen->getCurrentTime ());
+            }
           }
           return;
         }
@@ -665,6 +723,8 @@ VistaWindow::setHooks (bool on)
 {
   gWindow->glPaintSetEnabled (this, on);
   window->windowNotifySetEnabled (this, on);
+  window->resizeNotifySetEnabled (this, on);
+  window->moveNotifySetEnabled (this, on);
 }
 
 bool
@@ -716,10 +776,27 @@ VistaWindow::windowNotify (CompWindowNotify n)
     case CompWindowNotifyUnminimize:
       VistaScreen::get (screen)->windowRestored (window);
       break;
+    case CompWindowNotifyMap:
+      VistaScreen::get (screen)->windowMapped (window);
+      break;
     default:
       break;
   }
   window->windowNotify (n);
+}
+
+void
+VistaWindow::resizeNotify (int dx, int dy, int dwidth, int dheight)
+{
+  window->resizeNotify (dx, dy, dwidth, dheight);
+  VistaScreen::get (screen)->windowMoved (window, true);
+}
+
+void
+VistaWindow::moveNotify (int dx, int dy, bool immediate)
+{
+  window->moveNotify (dx, dy, immediate);
+  VistaScreen::get (screen)->windowMoved (window, false);
 }
 
 bool
