@@ -33,6 +33,26 @@ const int GAP = 24;
  * to its slot. */
 const float CARD_START_SCALE = 0.3f;
 
+/* Shrunk with plain bilinear filtering, text and decorations break up, and
+ * compiz never mipmaps window textures. Instead, average a grid of samples
+ * over the part of the texture each screen pixel covers. */
+const char *DOWNSCALE_FRAGMENT =
+  "void vista_fragment ()\n"
+  "{\n"
+  "  vec2 dx = dFdx (vTexCoord0);\n"
+  "  vec2 dy = dFdy (vTexCoord0);\n"
+  "  vec4 sum = vec4 (0.0);\n"
+  "  for (int i = 0; i < 4; i++)\n"
+  "  {\n"
+  "    for (int j = 0; j < 4; j++)\n"
+  "    {\n"
+  "      vec2 at = vec2 ((float (i) + 0.5) / 4.0 - 0.5, (float (j) + 0.5) / 4.0 - 0.5);\n"
+  "      sum += texture2D (texture0, vTexCoord0 + dx * at.x + dy * at.y);\n"
+  "    }\n"
+  "  }\n"
+  "  gl_FragColor = sum / 16.0;\n"
+  "}\n";
+
 /* Where a card animates in from and out to: the bottom centre of the work
  * area, small. */
 RectF
@@ -704,7 +724,8 @@ VistaScreen::primaryOutput () const
 VistaWindow::VistaWindow (CompWindow *w) :
   PluginClassHandler<VistaWindow, CompWindow> (w),
   window (w),
-  gWindow (GLWindow::get (w))
+  gWindow (GLWindow::get (w)),
+  downscaling (false)
 {
   WindowInterface::setHandler (window, false);
   GLWindowInterface::setHandler (gWindow, false);
@@ -721,6 +742,7 @@ void
 VistaWindow::setHooks (bool on)
 {
   gWindow->glPaintSetEnabled (this, on);
+  gWindow->glDrawTextureSetEnabled (this, on);
   window->windowNotifySetEnabled (this, on);
   window->resizeNotifySetEnabled (this, on);
   window->moveNotifySetEnabled (this, on);
@@ -742,11 +764,16 @@ VistaWindow::glPaint (const GLWindowPaintAttrib &attrib, const GLMatrix &transfo
     RectF r = vs->itemRect (*item);
     CompRect frame = window->borderRect ();
     float scale = r.width / std::max (frame.width (), 1);
+    downscaling = scale < 0.99f;
     GLMatrix wTransform (transform);
-    wTransform.translate (r.x, r.y, 0);
+    /* On whole pixels, so edges (between the window and its decorations
+     * too) don't straddle two. */
+    wTransform.translate (std::round (r.x), std::round (r.y), 0);
     wTransform.scale (scale, scale, 1);
     wTransform.translate (-frame.x (), -frame.y (), 0);
-    return gWindow->glPaint (attrib, wTransform, region, mask | PAINT_WINDOW_TRANSFORMED_MASK);
+    bool status = gWindow->glPaint (attrib, wTransform, region, mask | PAINT_WINDOW_TRANSFORMED_MASK);
+    downscaling = false;
+    return status;
   }
 
   if (window->outputRect ().intersects (vs->primaryRect ()))
@@ -759,6 +786,15 @@ VistaWindow::glPaint (const GLWindowPaintAttrib &attrib, const GLMatrix &transfo
   }
 
   return gWindow->glPaint (attrib, transform, region, mask);
+}
+
+void
+VistaWindow::glDrawTexture (GLTexture *texture, const GLMatrix &transform,
+                            const GLWindowPaintAttrib &attrib, unsigned int mask)
+{
+  if (downscaling)
+    gWindow->addShaders ("vista", "", DOWNSCALE_FRAGMENT);
+  gWindow->glDrawTexture (texture, transform, attrib, mask);
 }
 
 void

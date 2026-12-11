@@ -142,6 +142,8 @@ class VistaWindow :
 
     bool glPaint (const GLWindowPaintAttrib &, const GLMatrix &,
                   const CompRegion &, unsigned int) override;
+    void glDrawTexture (GLTexture *, const GLMatrix &,
+                        const GLWindowPaintAttrib &, unsigned int) override;
     void windowNotify (CompWindowNotify) override;
     void resizeNotify (int, int, int, int) override;
     void moveNotify (int, int, bool) override;
@@ -150,6 +152,8 @@ class VistaWindow :
 
     CompWindow *window;
     GLWindow *gWindow;
+    /* Set while drawn shrunk in the overview. */
+    bool downscaling;
 };
 
 class VistaPluginVTable :
