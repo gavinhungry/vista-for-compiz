@@ -1,6 +1,7 @@
 #include "offscreen.h"
 
 #include <memory>
+#include <vector>
 
 #include <composite/composite.h>
 #include <core/output.h>
@@ -114,8 +115,49 @@ Offscreen::captureRect (CompWindow *w)
                    r.width () + 2 * MARGIN, r.height () + 2 * MARGIN);
 }
 
+bool
+Offscreen::paint (CompWindow *w, const GLMatrix &transform, const CompRect &dest,
+                  float opacity)
+{
+  if (!program () || !update (w))
+    return false;
+  draw (transform, dest, opacity);
+  return true;
+}
+
+/* How many pixels in the middle row of the bound framebuffer aren't
+ * transparent. */
+static int
+middleRowPixels (int width, int height)
+{
+  std::vector<unsigned char> row (width * 4);
+  glReadPixels (0, height / 2, width, 1, GL_RGBA, GL_UNSIGNED_BYTE, row.data ());
+  int n = 0;
+  for (int i = 0; i < width; i++)
+    n += row[i * 4 + 3] != 0;
+  return n;
+}
+
+/* Logs, once, whether a texture keeps what was drawn into it until the next
+ * frame, and any GL error so far, to tell why it might show nothing. */
 void
-Offscreen::update (CompWindow *w, bool stale)
+Offscreen::diagnose ()
+{
+  static bool done = false;
+  if (done || updates != 1)
+    return;
+  done = true;
+
+  int now = middleRowPixels (width, height);
+  GLenum error = glGetError ();
+  compLogMessage ("vista", CompLogLevelInfo,
+                  "window texture %dx%d: %d of the middle row's pixels drawn, "
+                  "%d of them a frame later; GL error 0x%x",
+                  width, height, drawnPixels, now, error);
+}
+
+bool
+Offscreen::update (CompWindow *w)
 {
   CompRect capture = captureRect (w);
   StateSaver state;
@@ -141,16 +183,18 @@ Offscreen::update (CompWindow *w, bool stale)
                                  GL_TEXTURE_2D, tex, 0);
     if ((*GL::checkFramebufferStatus) (GL::FRAMEBUFFER) != GL::FRAMEBUFFER_COMPLETE)
     {
-      compLogMessage ("vista", CompLogLevelWarn, "couldn't create a window framebuffer");
+      static bool logged = false;
+      if (!logged)
+        compLogMessage ("vista", CompLogLevelWarn, "couldn't create a window framebuffer");
+      logged = true;
       release ();
-      return;
+      return false;
     }
-    stale = true;
+    updates = 0;
   }
-  if (!stale)
-    return;
 
   (*GL::bindFramebuffer) (GL::FRAMEBUFFER, fbo);
+  diagnose ();
   glViewport (0, 0, width, height);
   glClearColor (0, 0, 0, 0);
   glClear (GL_COLOR_BUFFER_BIT);
@@ -169,13 +213,17 @@ Offscreen::update (CompWindow *w, bool stale)
   attrib.saturation = COLOR;
   gw->glDraw (transform, attrib, CompRegion::infinite (),
               PAINT_WINDOW_TRANSFORMED_MASK | PAINT_WINDOW_TRANSLUCENT_MASK);
+
+  if (updates++ == 0)
+    drawnPixels = middleRowPixels (width, height);
+  return true;
 }
 
 void
 Offscreen::draw (const GLMatrix &transform, const CompRect &dest, float opacity)
 {
   GLProgram *p = program ();
-  if (!fbo || !p || opacity <= 0 || dest.isEmpty ())
+  if (opacity <= 0 || dest.isEmpty ())
     return;
 
   GLfloat vertices[] = {

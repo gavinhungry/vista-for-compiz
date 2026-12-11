@@ -717,12 +717,9 @@ VistaScreen::primaryOutput () const
 VistaWindow::VistaWindow (CompWindow *w) :
   PluginClassHandler<VistaWindow, CompWindow> (w),
   window (w),
-  cWindow (CompositeWindow::get (w)),
-  gWindow (GLWindow::get (w)),
-  stale (true)
+  gWindow (GLWindow::get (w))
 {
   WindowInterface::setHandler (window, false);
-  CompositeWindowInterface::setHandler (cWindow, false);
   GLWindowInterface::setHandler (gWindow, false);
   if (VistaScreen::get (screen)->visible ())
     setHooks (true);
@@ -737,10 +734,8 @@ void
 VistaWindow::setHooks (bool on)
 {
   gWindow->glPaintSetEnabled (this, on);
-  cWindow->damageRectSetEnabled (this, on);
   if (!on)
     offscreen.release ();
-  stale = true;
   window->windowNotifySetEnabled (this, on);
   window->resizeNotifySetEnabled (this, on);
   window->moveNotifySetEnabled (this, on);
@@ -765,17 +760,15 @@ VistaWindow::glPaint (const GLWindowPaintAttrib &attrib, const GLMatrix &transfo
 
     /* Shrunk, it's drawn at full size offscreen, then scaled as one
      * picture. */
-    if (scale < 0.99f)
+    if (scale < 0.99f && vs->optionGetSmoothScaling ())
     {
-      offscreen.update (window, stale);
-      stale = false;
       CompRect capture = Offscreen::captureRect (window);
       CompRect dest (std::round (r.x + (capture.x () - frame.x ()) * scale),
                      std::round (r.y + (capture.y () - frame.y ()) * scale),
                      std::round (capture.width () * scale),
                      std::round (capture.height () * scale));
-      offscreen.draw (transform, dest, (float) attrib.opacity / OPAQUE);
-      return true;
+      if (offscreen.paint (window, transform, dest, (float) attrib.opacity / OPAQUE))
+        return true;
     }
 
     GLMatrix wTransform (transform);
@@ -797,13 +790,6 @@ VistaWindow::glPaint (const GLWindowPaintAttrib &attrib, const GLMatrix &transfo
   }
 
   return gWindow->glPaint (attrib, transform, region, mask);
-}
-
-bool
-VistaWindow::damageRect (bool initial, const CompRect &rect)
-{
-  stale = true;
-  return cWindow->damageRect (initial, rect);
 }
 
 void

@@ -136,7 +136,6 @@ class VistaScreen :
 class VistaWindow :
   public PluginClassHandler<VistaWindow, CompWindow>,
   public WindowInterface,
-  public CompositeWindowInterface,
   public GLWindowInterface
 {
   public:
@@ -145,7 +144,6 @@ class VistaWindow :
 
     bool glPaint (const GLWindowPaintAttrib &, const GLMatrix &,
                   const CompRegion &, unsigned int) override;
-    bool damageRect (bool, const CompRect &) override;
     void windowNotify (CompWindowNotify) override;
     void resizeNotify (int, int, int, int) override;
     void moveNotify (int, int, bool) override;
@@ -153,13 +151,10 @@ class VistaWindow :
     void setHooks (bool);
 
     CompWindow *window;
-    CompositeWindow *cWindow;
     GLWindow *gWindow;
 
   private:
     vista::Offscreen offscreen;
-    /* Whether the window has changed since it was last drawn offscreen. */
-    bool stale;
 };
 
 class VistaPluginVTable :

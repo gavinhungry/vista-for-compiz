@@ -47,7 +47,13 @@ In CompizConfig Settings Manager, under "Vista":
 | Windows                | `any`           | A window match to further limit the windows |
 | Show Minimized Windows | on              | Show minimized windows as cards             |
 | Animations             | on              | Animate opening, closing and hover          |
+| Smooth Window Scaling  | on              | Shrink windows smoothly (see below)         |
 | Show Build ID          | off             | Show the commit built from, bottom right    |
+
+With Smooth Window Scaling, each shrunk window is drawn at full size
+offscreen, then scaled down as one picture, so its text and decoration stay
+smooth. Turn it off if windows don't show in the overview, and look for
+`vista` lines in compiz's log.
 
 Only normal windows and dialogs that don't belong to another window are shown,
 and only those on the primary monitor's current workspace. The primary

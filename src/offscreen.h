@@ -23,19 +23,29 @@ class Offscreen
      * decoration and shadow, and a transparent margin. */
     static CompRect captureRect (CompWindow *);
 
-    /* Redraws the window into the texture if it's `stale` or has changed
-     * size. Call while painting. */
-    void update (CompWindow *, bool stale);
-
-    /* Draws the texture at `dest` (in screen space, whole pixels), with each
-     * screen pixel the average of the texture pixels it covers. */
-    void draw (const GLMatrix &transform, const CompRect &dest, float opacity);
+    /* Draws the window into the texture, then the texture at `dest` (in
+     * screen space, whole pixels), with each screen pixel the average of
+     * the texture pixels it covers. The window is redrawn every time: on
+     * some drivers, a texture drawn in an earlier frame showed nothing.
+     * Returns false if it couldn't be drawn this way, for the caller to
+     * draw the window directly. Call while painting. */
+    bool paint (CompWindow *, const GLMatrix &transform, const CompRect &dest,
+                float opacity);
 
     void release ();
 
   private:
+    bool update (CompWindow *);
+    void draw (const GLMatrix &transform, const CompRect &dest, float opacity);
+    void diagnose ();
+
     GLuint fbo = 0, tex = 0;
     int width = 0, height = 0;
+    /* For diagnose: how many pixels in the texture's middle row had
+     * anything after the first update, and how many updates there have
+     * been. */
+    int drawnPixels = 0;
+    int updates = 0;
 };
 
 }
