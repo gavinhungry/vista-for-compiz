@@ -1,6 +1,8 @@
 #ifndef VISTA_CARD_H
 #define VISTA_CARD_H
 
+#include <string>
+
 #include <core/window.h>
 #include <opengl/opengl.h>
 
@@ -27,6 +29,21 @@ class Card
   private:
     GLTexture::List frame, face;
     int width = 0, height = 0;
+};
+
+/* A line of small text, drawn once. */
+class Label
+{
+  public:
+    void render (const std::string &text);
+    int width () const { return w; }
+    int height () const { return h; }
+    void draw (const GLMatrix &transform, float x, float y, float opacity) const;
+
+  private:
+    GLTexture::List texture;
+    std::string drawn;
+    int w = 0, h = 0;
 };
 
 }

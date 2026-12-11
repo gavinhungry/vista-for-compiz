@@ -11,6 +11,8 @@ Usage: ./dev.sh <command> [args]
 
   build               configure if needed, then build build/libvista.so
   test                build, then run the unit tests
+  install             build, then install to ~/.compiz-1 for the real
+                      session
   start               stop, build, then start Xvfb, compiz with vista, and
                       a few test windows
   stop                stop everything start started
@@ -121,6 +123,12 @@ case ${1:-} in
   test)
     build
     ctest --test-dir build --output-on-failure
+    ;;
+  install)
+    build
+    cmake --install build
+    echo "Reload the plugin to use it: untick and tick Vista in CCSM, or run"
+    echo "compiz --replace &"
     ;;
   start) start ;;
   stop) stop ;;

@@ -7,6 +7,8 @@
 
 #include <animation/animation.h>
 
+#include "vista_version.h"
+
 using namespace vista;
 
 COMPIZ_PLUGIN_20090315 (vista, VistaPluginVTable);
@@ -94,6 +96,8 @@ VistaScreen::VistaScreen (CompScreen *s) :
   /* Default matches are only compiled once settings are loaded; do it now
    * in case nothing sets this one. */
   optionGetWindowMatch ().update ();
+
+  compLogMessage ("vista", CompLogLevelInfo, "vista %s", VISTA_VERSION);
 }
 
 VistaScreen::~VistaScreen ()
@@ -667,6 +671,14 @@ VistaScreen::glPaintOutput (const GLScreenPaintAttrib &attrib,
       continue;
     item.card->render (w, std::round (item.to.width), std::round (item.to.height));
     item.card->draw (sTransform, itemRect (item), baseRect (item), openNow);
+  }
+
+  if (optionGetShowBuildId ())
+  {
+    const int margin = 8;
+    buildLabel.render (std::string ("vista ") + VISTA_VERSION);
+    buildLabel.draw (sTransform, primary.x2 () - margin - buildLabel.width (),
+                     primary.y2 () - margin - buildLabel.height (), openNow);
   }
 
   painting = true;

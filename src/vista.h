@@ -110,6 +110,7 @@ class VistaScreen :
     CompRect primary;
     CompRect work;
     vista::Backdrop backdrop;
+    vista::Label buildLabel;
     bool backdropStale;
     vista::Rect area;
 

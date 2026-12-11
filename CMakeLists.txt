@@ -10,6 +10,16 @@ include (CompizPlugin)
 
 compiz_plugin (vista PLUGINDEPS composite opengl animation PKGDEPS gl cairo pangocairo)
 
+# The commit being built, checked on every build.
+set (VERSION_DIR ${CMAKE_BINARY_DIR}/version)
+add_custom_target (vista_version
+  COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+          -DOUTPUT=${VERSION_DIR}/vista_version.h
+          -P ${CMAKE_SOURCE_DIR}/cmake/version.cmake
+  BYPRODUCTS ${VERSION_DIR}/vista_version.h)
+add_dependencies (vista vista_version)
+target_include_directories (vista PRIVATE ${VERSION_DIR})
+
 enable_testing ()
 add_executable (vista_tests tests/tests.cpp src/layout.cpp src/nav.cpp)
 target_include_directories (vista_tests PRIVATE src)

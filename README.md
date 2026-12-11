@@ -47,6 +47,7 @@ In CompizConfig Settings Manager, under "Vista":
 | Windows                | `any`           | A window match to further limit the windows |
 | Show Minimized Windows | on              | Show minimized windows as cards             |
 | Animations             | on              | Animate opening, closing and hover          |
+| Show Build ID          | off             | Show the commit built from, bottom right    |
 
 Only normal windows and dialogs that don't belong to another window are shown,
 and only those on the primary monitor's current workspace. The primary
@@ -65,7 +66,10 @@ cmake --install build
 ```
 
 By default this installs to `~/.compiz-1`. Enable "Vista" in CompizConfig
-Settings Manager afterwards.
+Settings Manager afterwards. After installing an update, untick and tick it
+again (or restart compiz) to load the new build. Compiz's log names the commit
+each build came from (`vista f1cef40`), and so does the overview with "Show
+Build ID" on; `-dirty` means it had uncommitted changes.
 
 Development
 -----------
@@ -78,6 +82,7 @@ there too, with settings kept in memory only.
 ```
 ./dev.sh build              build build/libvista.so
 ./dev.sh test               build, then run the unit tests
+./dev.sh install            build, then install to ~/.compiz-1
 ./dev.sh start              build, then start Xvfb, compiz and test windows
 ./dev.sh key super+shift+o  send keys
 ./dev.sh run xdotool ...    run a command on the test display
