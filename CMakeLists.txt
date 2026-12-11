@@ -8,7 +8,7 @@ find_package (Compiz REQUIRED)
 
 include (CompizPlugin)
 
-compiz_plugin (vista PLUGINDEPS composite opengl animation PKGDEPS gl cairo pangocairo)
+compiz_plugin (vista PLUGINDEPS composite opengl animation PKGDEPS gl cairo pangocairo xkbcommon)
 
 # GCC marks template statics (from PluginClassHandler) as unique symbols,
 # and a library with any is never unloaded: turning the plugin off and on
@@ -19,8 +19,9 @@ endif ()
 
 enable_testing ()
 find_package (PkgConfig REQUIRED)
-pkg_check_modules (GLIB REQUIRED IMPORTED_TARGET glib-2.0)
-add_executable (vista_tests tests/tests.cpp src/layout.cpp src/nav.cpp src/search.cpp)
+pkg_check_modules (TEST_DEPS REQUIRED IMPORTED_TARGET glib-2.0 xkbcommon)
+add_executable (vista_tests tests/tests.cpp src/layout.cpp src/nav.cpp src/search.cpp
+                src/typing.cpp)
 target_include_directories (vista_tests PRIVATE src)
-target_link_libraries (vista_tests PRIVATE PkgConfig::GLIB)
+target_link_libraries (vista_tests PRIVATE PkgConfig::TEST_DEPS)
 add_test (NAME vista_tests COMMAND vista_tests)

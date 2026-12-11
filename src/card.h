@@ -29,6 +29,9 @@ class Card
     void draw (const GLMatrix &transform, const RectF &rect, const RectF &base,
                float opacity) const;
 
+    /* Makes the next render draw it again, for a new title. */
+    void invalidate () { width = height = 0; }
+
   private:
     GLTexture::List frame, face;
     int width = 0, height = 0;

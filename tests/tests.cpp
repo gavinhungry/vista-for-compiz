@@ -11,6 +11,9 @@
 #include "layout.h"
 #include "nav.h"
 #include "search.h"
+#include "typing.h"
+
+#include <xkbcommon/xkbcommon-keysyms.h>
 
 using namespace vista;
 
@@ -332,6 +335,43 @@ doubleClickSelectsWordOrSpaces ()
   CHECK (f.utf8 () == "one two  four");
 }
 
+void
+typingPlainKeys ()
+{
+  Typing typing ("C");
+  Typing::Result r = typing.feed (XKB_KEY_a);
+  CHECK (r.typed && r.text == "a");
+  r = typing.feed (XKB_KEY_udiaeresis);
+  CHECK (r.typed && r.text == "ü");
+  r = typing.feed (XKB_KEY_Cyrillic_zhe);
+  CHECK (r.typed && r.text == "ж");
+  /* Modifiers, function keys and controls type nothing. */
+  CHECK (!typing.feed (XKB_KEY_Shift_L).typed);
+  CHECK (!typing.feed (XKB_KEY_F5).typed);
+  CHECK (!typing.feed (XKB_KEY_BackSpace).typed);
+}
+
+void
+typingDeadKeysAndCompose ()
+{
+  Typing typing ("en_US.UTF-8");
+  Typing::Result r = typing.feed (XKB_KEY_dead_acute);
+  CHECK (r.typed && r.text.empty ());
+  /* Shift in between doesn't break the sequence. */
+  CHECK (!typing.feed (XKB_KEY_Shift_L).typed);
+  r = typing.feed (XKB_KEY_E);
+  CHECK (r.typed && r.text == "É");
+  typing.feed (XKB_KEY_Multi_key);
+  typing.feed (XKB_KEY_o);
+  r = typing.feed (XKB_KEY_quotedbl);
+  CHECK (r.typed && r.text == "ö");
+  /* Reset drops a sequence half typed. */
+  typing.feed (XKB_KEY_dead_acute);
+  typing.reset ();
+  r = typing.feed (XKB_KEY_e);
+  CHECK (r.text == "e");
+}
+
 }
 
 int
@@ -359,6 +399,8 @@ main ()
     charactersNotBytes,
     clicksPlaceAndExtend,
     doubleClickSelectsWordOrSpaces,
+    typingPlainKeys,
+    typingDeadKeysAndCompose,
   };
   for (auto &test : tests)
     test ();

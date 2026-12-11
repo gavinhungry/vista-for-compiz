@@ -3,10 +3,13 @@
 #include <cmath>
 
 #include <X11/XKBlib.h>
+#include <X11/Xatom.h>
+#include <X11/Xutil.h>
 #include <X11/cursorfont.h>
 #include <X11/extensions/Xrandr.h>
 
 #include <animation/animation.h>
+#include <core/atoms.h>
 
 using namespace vista;
 
@@ -34,6 +37,26 @@ const int SEARCH_MARGIN = 24;
  * to its slot. */
 const float CARD_START_SCALE = 0.3f;
 
+
+/* What the filter matches a window by: its title and application names. */
+std::vector<std::string>
+windowNames (CompWindow *w)
+{
+  std::vector<std::string> names { windowTitle (w->id ()) };
+  XClassHint hint;
+  if (XGetClassHint (screen->dpy (), w->id (), &hint))
+  {
+    for (char *name : { hint.res_name, hint.res_class })
+    {
+      if (name)
+      {
+        names.push_back (name);
+        XFree (name);
+      }
+    }
+  }
+  return names;
+}
 
 /* Where a card animates in from and out to: the bottom centre of the work
  * area, small. */
@@ -132,10 +155,13 @@ VistaScreen::open ()
       item.id = w->id ();
       item.frame = Rect { r.x1 (), r.y1 (), r.x2 (), r.y2 () };
       item.from = toRectF (r);
+      item.names = windowNames (w);
       if (w->minimized ())
         item.card = std::make_shared<Card> ();
       items.push_back (item);
     }
+    field.clear ();
+    typing.reset ();
     relayout (false);
     for (Item &item : items)
     {
@@ -169,6 +195,7 @@ VistaScreen::close ()
 
   now = Clock::now ();
   hovered = highlight = None;
+  typing.reset ();
   updateLifts ();
   detailFrom = detail;
   openness.retarget (0, optionGetAnimations (), DURATION, now);
@@ -218,23 +245,67 @@ VistaScreen::isCandidate (CompWindow *w)
   return r.width () > 0 && r.height () > 0 && r.intersects (primary);
 }
 
+/* Lays out the windows that match the filter. The rest stay where they
+ * are while they fade. */
 void
 VistaScreen::relayout (bool animate)
 {
   std::vector<Rect> frames;
   for (const Item &item : items)
-    frames.push_back (item.frame);
+  {
+    if (item.matching)
+      frames.push_back (item.frame);
+  }
   std::vector<Rect> slots = layout (frames, area, GAP);
 
   float t = relayoutFade.current (now);
-  for (size_t i = 0; i < items.size (); i++)
+  size_t i = 0;
+  for (Item &item : items)
   {
-    Item &item = items[i];
-    RectF to (slots[i]);
-    item.prevTo = animate ? RectF::lerp (item.prevTo, item.to, t) : to;
-    item.to = to;
+    item.prevTo = item.to = RectF::lerp (item.prevTo, item.to, t);
+    if (!item.matching)
+      continue;
+    item.to = RectF (slots[i++]);
+    if (!animate)
+      item.prevTo = item.to;
   }
   relayoutFade.restart (animate ? RELAYOUT : 0, now);
+}
+
+/* Shows only the windows matching the filter's text. */
+void
+VistaScreen::updateFilter ()
+{
+  std::string query = field.utf8 ();
+  bool changed = false;
+  for (Item &item : items)
+  {
+    bool match = matches (query, item.names);
+    if (match == item.matching)
+      continue;
+    item.matching = match;
+    item.shown.retarget (match ? 1 : 0, optionGetAnimations (), RELAYOUT, now);
+    changed = true;
+    if (!match && hovered == item.id)
+      hovered = None;
+    if (!match && highlight == item.id)
+      highlight = None;
+  }
+  if (changed)
+  {
+    relayout (optionGetAnimations ());
+    updateLifts ();
+  }
+  cScreen->damageScreen ();
+}
+
+float
+VistaScreen::itemOpacity (const Item &item) const
+{
+  float shown = item.shown.current (now);
+  if (item.card)
+    return shown * openNow;
+  return std::max (shown, 1 - openNow);
 }
 
 Item *
@@ -266,7 +337,7 @@ VistaScreen::itemAt (int x, int y)
 {
   for (auto it = items.rbegin (); it != items.rend (); ++it)
   {
-    if (itemRect (*it).contains (x, y))
+    if (it->matching && itemRect (*it).contains (x, y))
       return &*it;
   }
   return NULL;
@@ -320,108 +391,221 @@ VistaScreen::updateLifts ()
 }
 
 std::vector<RectF>
-VistaScreen::slots () const
+VistaScreen::slots (std::vector<Item *> &which)
 {
   std::vector<RectF> result;
-  for (const Item &item : items)
+  which.clear ();
+  for (Item &item : items)
+  {
+    if (!item.matching)
+      continue;
     result.push_back (item.to);
+    which.push_back (&item);
+  }
   return result;
 }
 
-int
-VistaScreen::highlightIndex () const
+namespace
 {
-  for (size_t i = 0; i < items.size (); i++)
+
+int
+indexOf (const std::vector<Item *> &which, Window id)
+{
+  for (size_t i = 0; i < which.size (); i++)
   {
-    if (items[i].id == highlight)
+    if (which[i]->id == id)
       return i;
   }
   return -1;
 }
 
-/* With nothing selected, any arrow selects the top-row window nearest the
- * centre. Within the grid it moves between windows, and Up from the top
- * row clears the selection. */
+}
+
+/* From the filter box, Down selects the top-row window nearest the centre.
+ * Within the grid it moves between windows, and Up from the top row
+ * returns to the box. */
 void
 VistaScreen::moveHighlight (Direction direction)
 {
-  std::vector<RectF> s = slots ();
-  int from = highlightIndex ();
+  std::vector<Item *> which;
+  std::vector<RectF> s = slots (which);
+  int from = indexOf (which, highlight);
   int next;
   if (from < 0)
+  {
+    if (direction != Direction::Down)
+      return;
     next = entryPoint (s, GAP, (area.left + area.right) / 2.0f);
+    if (next < 0)
+      return;
+  }
   else
   {
     next = neighbour (s, from, direction, GAP);
     if (next < 0 && direction != Direction::Up)
       return;
   }
-  setHighlight (next < 0 ? None : items[next].id);
+  setHighlight (next < 0 ? None : which[next]->id);
 }
 
 /* Tab and Shift+Tab: the next or previous window in layout order, wrapping;
- * from nothing selected, the first or last. */
+ * from the filter box, the first or last. */
 void
 VistaScreen::cycleHighlight (bool backwards)
 {
-  std::vector<int> order = layoutOrder (slots (), GAP);
+  std::vector<Item *> which;
+  std::vector<int> order = layoutOrder (slots (which), GAP);
   if (order.empty ())
     return;
   int n = order.size ();
-  auto pos = std::find (order.begin (), order.end (), highlightIndex ());
+  auto pos = std::find (order.begin (), order.end (), indexOf (which, highlight));
   int next;
   if (pos == order.end ())
     next = backwards ? order.back () : order.front ();
   else
     next = order[((pos - order.begin ()) + (backwards ? n - 1 : 1)) % n];
-  setHighlight (items[next].id);
+  setHighlight (which[next]->id);
+}
+
+/* Keys for the filter box while it has focus: moving the caret, and
+ * deleting. */
+bool
+VistaScreen::editKey (KeySym sym, bool ctrl, bool shift)
+{
+  switch (sym)
+  {
+    case XK_Left:
+    case XK_KP_Left:
+      field.moveCaret (ctrl ? Field::Motion::WordLeft : Field::Motion::Left, shift);
+      break;
+    case XK_Right:
+    case XK_KP_Right:
+      field.moveCaret (ctrl ? Field::Motion::WordRight : Field::Motion::Right, shift);
+      break;
+    case XK_Home:
+    case XK_KP_Home:
+      field.moveCaret (Field::Motion::Home, shift);
+      break;
+    case XK_End:
+    case XK_KP_End:
+      field.moveCaret (Field::Motion::End, shift);
+      break;
+    case XK_BackSpace:
+      field.backspace (ctrl);
+      updateFilter ();
+      return true;
+    case XK_Delete:
+    case XK_KP_Delete:
+      field.del (ctrl);
+      updateFilter ();
+      return true;
+    case XK_a:
+      if (!ctrl)
+        return false;
+      field.selectAll ();
+      break;
+    default:
+      return false;
+  }
+  cScreen->damageScreen ();
+  return true;
 }
 
 bool
 VistaScreen::handleKey (XKeyEvent &event)
 {
   KeySym sym = XkbKeycodeToKeysym (screen->dpy (), event.keycode, 0, 0);
+  bool ctrl = event.state & ControlMask;
+  bool shift = event.state & ShiftMask;
+  /* With no window selected, the filter box has focus. */
+  bool editing = !highlight;
+
   switch (sym)
   {
+    /* From the box, clears it first. */
     case XK_Escape:
-      close ();
+      typing.reset ();
+      if (editing && !field.empty ())
+      {
+        field.clear ();
+        updateFilter ();
+      }
+      else
+        close ();
       return true;
 
     /* Switches to the selected window, or selects the first. */
     case XK_Return:
     case XK_KP_Enter:
     {
-      int i = highlightIndex ();
-      if (i >= 0)
-        activate (items[i]);
-      else
-      {
-        std::vector<int> order = layoutOrder (slots (), GAP);
-        if (!order.empty ())
-          setHighlight (items[order.front ()].id);
-      }
+      typing.reset ();
+      std::vector<Item *> which;
+      std::vector<int> order = layoutOrder (slots (which), GAP);
+      if (Item *item = editing ? NULL : findItem (highlight))
+        activate (*item);
+      else if (!order.empty ())
+        setHighlight (which[order.front ()]->id);
       return true;
     }
 
-    case XK_Left:
-      moveHighlight (Direction::Left);
-      return true;
-    case XK_Right:
-      moveHighlight (Direction::Right);
-      return true;
     case XK_Up:
+    case XK_KP_Up:
       moveHighlight (Direction::Up);
       return true;
     case XK_Down:
+    case XK_KP_Down:
       moveHighlight (Direction::Down);
       return true;
 
     case XK_Tab:
     case XK_ISO_Left_Tab:
-      cycleHighlight (event.state & ShiftMask);
+      cycleHighlight (shift);
       return true;
   }
-  return false;
+
+  if (editing && editKey (sym, ctrl, shift))
+  {
+    typing.reset ();
+    return true;
+  }
+  if (!editing)
+  {
+    switch (sym)
+    {
+      case XK_Left:
+      case XK_KP_Left:
+        moveHighlight (Direction::Left);
+        return true;
+      case XK_Right:
+      case XK_KP_Right:
+        moveHighlight (Direction::Right);
+        return true;
+    }
+  }
+
+  /* Shortcuts aren't typing: the overview's own binding, for one, needs to
+   * reach compiz. */
+  if (event.state & (ControlMask | Mod1Mask | Mod4Mask))
+    return false;
+  KeySym typed;
+  XLookupString (&event, NULL, 0, &typed, NULL);
+  Typing::Result result = typing.feed (typed);
+  if (!result.typed)
+    return false;
+  if (result.text.empty ())
+    return true;
+
+  /* Typing with a window selected returns to the box; `/` only does
+   * that. */
+  if (!editing)
+  {
+    setHighlight (None);
+    if (result.text == "/")
+      return true;
+  }
+  field.insert (result.text);
+  updateFilter ();
+  return true;
 }
 
 void
@@ -508,6 +692,9 @@ VistaScreen::windowMapped (CompWindow *w)
   item.id = w->id ();
   item.frame = Rect { r.x1 (), r.y1 (), r.x2 (), r.y2 () };
   item.from = item.to = item.prevTo = toRectF (r);
+  item.names = windowNames (w);
+  item.matching = matches (field.utf8 (), item.names);
+  item.shown = Fade (item.matching ? 1 : 0);
   items.push_back (item);
   relayout (optionGetAnimations ());
   cScreen->damageScreen ();
@@ -585,6 +772,21 @@ VistaScreen::handleEvent (XEvent *event)
         }
         break;
 
+      case PropertyNotify:
+        if (event->xproperty.atom == XA_WM_NAME || event->xproperty.atom == Atoms::wmName)
+        {
+          if (Item *item = findItem (event->xproperty.window))
+          {
+            now = Clock::now ();
+            if (CompWindow *w = screen->findWindow (item->id))
+              item->names = windowNames (w);
+            if (item->card)
+              item->card->invalidate ();
+            updateFilter ();
+          }
+        }
+        break;
+
       case MotionNotify:
         if (event->xmotion.root == screen->root ())
         {
@@ -622,7 +824,7 @@ VistaScreen::donePaint ()
 {
   bool moving = !openness.done (now) || !relayoutFade.done (now);
   for (const Item &item : items)
-    moving |= !item.lift.done (now);
+    moving |= !item.lift.done (now) || !item.shown.done (now);
 
   /* Windows can move under a pointer that stays still. */
   updateCursor ();
@@ -675,7 +877,7 @@ VistaScreen::glPaintOutput (const GLScreenPaintAttrib &attrib,
     if (!w)
       continue;
     item.card->render (w, std::round (item.to.width), std::round (item.to.height));
-    item.card->draw (sTransform, itemRect (item), baseRect (item), openNow);
+    item.card->draw (sTransform, itemRect (item), baseRect (item), itemOpacity (item));
   }
 
   painting = true;
@@ -790,6 +992,11 @@ VistaWindow::glPaint (const GLWindowPaintAttrib &attrib, const GLMatrix &transfo
     if (!vs->paintingItems ())
       return gWindow->glPaint (attrib, transform, region, mask | PAINT_WINDOW_NO_CORE_INSTANCE_MASK);
 
+    GLWindowPaintAttrib faded (attrib);
+    faded.opacity = attrib.opacity * vs->itemOpacity (*item);
+    if (!faded.opacity)
+      return true;
+
     RectF r = vs->itemRect (*item);
     CompRect frame = window->borderRect ();
     float scale = r.width / std::max (frame.width (), 1);
@@ -804,7 +1011,7 @@ VistaWindow::glPaint (const GLWindowPaintAttrib &attrib, const GLMatrix &transfo
                      std::round (capture.width () * scale),
                      std::round (capture.height () * scale));
       bool drawn = offscreen.paint (window, stale, transform, dest,
-                                    (float) attrib.opacity / OPAQUE, vs->behind ());
+                                    (float) faded.opacity / OPAQUE, vs->behind ());
       stale = false;
       if (drawn)
         return true;
@@ -816,7 +1023,7 @@ VistaWindow::glPaint (const GLWindowPaintAttrib &attrib, const GLMatrix &transfo
     wTransform.translate (std::round (r.x), std::round (r.y), 0);
     wTransform.scale (scale, scale, 1);
     wTransform.translate (-frame.x (), -frame.y (), 0);
-    return gWindow->glPaint (attrib, wTransform, region, mask | PAINT_WINDOW_TRANSFORMED_MASK);
+    return gWindow->glPaint (faded, wTransform, region, mask | PAINT_WINDOW_TRANSFORMED_MASK);
   }
 
   /* Desktop windows stay: compiz paints no background where they are, so

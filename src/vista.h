@@ -19,6 +19,7 @@
 #include "offscreen.h"
 #include "search.h"
 #include "searchbox.h"
+#include "typing.h"
 #include "vista_options.h"
 
 namespace vista
@@ -43,6 +44,12 @@ struct Item
   Fade lift;
   /* Shown as a card while minimized. */
   std::shared_ptr<Card> card;
+  /* Its title and application names, for the filter. */
+  std::vector<std::string> names;
+  /* Whether it matches the filter, and its fade in and out as that
+   * changes. */
+  bool matching = true;
+  Fade shown = Fade (1);
 };
 
 }
@@ -78,6 +85,9 @@ class VistaScreen :
     /* Where an item is drawn this frame, without and with its hover lift. */
     vista::RectF baseRect (const vista::Item &) const;
     vista::RectF itemRect (const vista::Item &) const;
+    /* How strongly an item shows: filtered out, it fades, but returns as
+     * the overview closes. */
+    float itemOpacity (const vista::Item &) const;
     const CompRect &primaryRect () const { return primary; }
     /* The blurred wallpaper, for blur's place behind translucent windows
      * drawn offscreen, if blur is in use. */
@@ -103,10 +113,12 @@ class VistaScreen :
     void setHover (vista::Item *);
     void setHighlight (Window);
     void updateLifts ();
-    std::vector<vista::RectF> slots () const;
-    int highlightIndex () const;
+    void updateFilter ();
+    /* The slots of the items matching the filter, and those items. */
+    std::vector<vista::RectF> slots (std::vector<vista::Item *> &which);
     void moveHighlight (vista::Direction);
     void cycleHighlight (bool backwards);
+    bool editKey (KeySym, bool ctrl, bool shift);
     bool handleKey (XKeyEvent &);
     void activate (vista::Item &);
 
@@ -125,6 +137,7 @@ class VistaScreen :
     vista::SearchBox searchBox;
     /* The filter's text. */
     vista::Field field;
+    vista::Typing typing;
 
     /* The frame time, and the eased state at it. */
     vista::Clock::time_point now;
