@@ -717,9 +717,12 @@ VistaScreen::primaryOutput () const
 VistaWindow::VistaWindow (CompWindow *w) :
   PluginClassHandler<VistaWindow, CompWindow> (w),
   window (w),
-  gWindow (GLWindow::get (w))
+  cWindow (CompositeWindow::get (w)),
+  gWindow (GLWindow::get (w)),
+  stale (true)
 {
   WindowInterface::setHandler (window, false);
+  CompositeWindowInterface::setHandler (cWindow, false);
   GLWindowInterface::setHandler (gWindow, false);
   if (VistaScreen::get (screen)->visible ())
     setHooks (true);
@@ -734,8 +737,10 @@ void
 VistaWindow::setHooks (bool on)
 {
   gWindow->glPaintSetEnabled (this, on);
+  cWindow->damageRectSetEnabled (this, on);
   if (!on)
     offscreen.release ();
+  stale = true;
   window->windowNotifySetEnabled (this, on);
   window->resizeNotifySetEnabled (this, on);
   window->moveNotifySetEnabled (this, on);
@@ -767,7 +772,10 @@ VistaWindow::glPaint (const GLWindowPaintAttrib &attrib, const GLMatrix &transfo
                      std::round (r.y + (capture.y () - frame.y ()) * scale),
                      std::round (capture.width () * scale),
                      std::round (capture.height () * scale));
-      if (offscreen.paint (window, transform, dest, (float) attrib.opacity / OPAQUE))
+      bool drawn = offscreen.paint (window, stale, transform, dest,
+                                    (float) attrib.opacity / OPAQUE);
+      stale = false;
+      if (drawn)
         return true;
     }
 
@@ -790,6 +798,13 @@ VistaWindow::glPaint (const GLWindowPaintAttrib &attrib, const GLMatrix &transfo
   }
 
   return gWindow->glPaint (attrib, transform, region, mask);
+}
+
+bool
+VistaWindow::damageRect (bool initial, const CompRect &rect)
+{
+  stale = true;
+  return cWindow->damageRect (initial, rect);
 }
 
 void

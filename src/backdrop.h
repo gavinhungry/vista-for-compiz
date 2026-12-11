@@ -4,6 +4,7 @@
 #include <memory>
 
 #include <core/rect.h>
+#include <opengl/framebufferobject.h>
 #include <opengl/opengl.h>
 
 namespace vista
@@ -15,7 +16,6 @@ class Backdrop
 {
   public:
     Backdrop ();
-    ~Backdrop ();
 
     /* Renders the desktop under `output`: the desktop window if there is
      * one, otherwise the root window's background pixmap. Needs the GL
@@ -28,13 +28,13 @@ class Backdrop
   private:
     struct Target
     {
-      GLuint fbo = 0, tex = 0;
+      std::unique_ptr<GLFramebufferObject> fbo;
       int width = 0, height = 0;
+      GLuint tex () const { return fbo->tex ()->name (); }
     };
 
     bool ensurePrograms ();
     bool ensureTarget (Target &, int width, int height);
-    void freeTarget (Target &);
     void drawSource (GLTexture *, const CompRect &rect, const CompRect &output);
     void blurPass (const Target &from, const Target &to, float dx, float dy);
 

@@ -1,7 +1,6 @@
 #include "offscreen.h"
 
 #include <memory>
-#include <vector>
 
 #include <composite/composite.h>
 #include <core/output.h>
@@ -91,19 +90,10 @@ program ()
 
 }
 
-Offscreen::~Offscreen ()
-{
-  release ();
-}
-
 void
 Offscreen::release ()
 {
-  if (fbo)
-    (*GL::deleteFramebuffers) (1, &fbo);
-  if (tex)
-    glDeleteTextures (1, &tex);
-  fbo = tex = 0;
+  fbo.reset ();
   width = height = 0;
 }
 
@@ -116,85 +106,64 @@ Offscreen::captureRect (CompWindow *w)
 }
 
 bool
-Offscreen::paint (CompWindow *w, const GLMatrix &transform, const CompRect &dest,
-                  float opacity)
+Offscreen::paint (CompWindow *w, bool stale, const GLMatrix &transform,
+                  const CompRect &dest, float opacity)
 {
-  if (!program () || !update (w))
+  if (!program () || !update (w, stale))
     return false;
   draw (transform, dest, opacity);
   return true;
 }
 
-/* How many pixels in the middle row of the bound framebuffer aren't
- * transparent. */
-static int
-middleRowPixels (int width, int height)
-{
-  std::vector<unsigned char> row (width * 4);
-  glReadPixels (0, height / 2, width, 1, GL_RGBA, GL_UNSIGNED_BYTE, row.data ());
-  int n = 0;
-  for (int i = 0; i < width; i++)
-    n += row[i * 4 + 3] != 0;
-  return n;
-}
-
-/* Logs, once, whether a texture keeps what was drawn into it until the next
- * frame, and any GL error so far, to tell why it might show nothing. */
-void
-Offscreen::diagnose ()
-{
-  static bool done = false;
-  if (done || updates != 1)
-    return;
-  done = true;
-
-  int now = middleRowPixels (width, height);
-  GLenum error = glGetError ();
-  compLogMessage ("vista", CompLogLevelInfo,
-                  "window texture %dx%d: %d of the middle row's pixels drawn, "
-                  "%d of them a frame later; GL error 0x%x",
-                  width, height, drawnPixels, now, error);
-}
-
 bool
-Offscreen::update (CompWindow *w)
+Offscreen::update (CompWindow *w, bool stale)
 {
+  /* Set once something has gone wrong drawing offscreen, for windows to be
+   * drawn directly from then on. */
+  static bool broken = false;
+  if (broken)
+    return false;
+
   CompRect capture = captureRect (w);
   StateSaver state;
 
   if (!fbo || capture.width () != width || capture.height () != height)
   {
-    release ();
     width = capture.width ();
     height = capture.height ();
-    glGenTextures (1, &tex);
-    glBindTexture (GL_TEXTURE_2D, tex);
-    glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA,
-                  GL_UNSIGNED_BYTE, NULL);
+    fbo.reset (new GLFramebufferObject);
+    bool ok = fbo->allocate (CompSize (width, height));
+    if (ok)
+    {
+      GLFramebufferObject *old = fbo->bind ();
+      ok = fbo->checkStatus () && fbo->tex ()->target () == GL_TEXTURE_2D;
+      GLFramebufferObject::rebind (old);
+    }
+    if (!ok)
+    {
+      compLogMessage ("vista", CompLogLevelWarn,
+                      "couldn't create a %dx%d window framebuffer; drawing "
+                      "windows directly", width, height);
+      broken = true;
+      release ();
+      return false;
+    }
+    glBindTexture (GL_TEXTURE_2D, fbo->tex ()->name ());
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glBindTexture (GL_TEXTURE_2D, 0);
-
-    (*GL::genFramebuffers) (1, &fbo);
-    (*GL::bindFramebuffer) (GL::FRAMEBUFFER, fbo);
-    (*GL::framebufferTexture2D) (GL::FRAMEBUFFER, GL::COLOR_ATTACHMENT0,
-                                 GL_TEXTURE_2D, tex, 0);
-    if ((*GL::checkFramebufferStatus) (GL::FRAMEBUFFER) != GL::FRAMEBUFFER_COMPLETE)
-    {
-      static bool logged = false;
-      if (!logged)
-        compLogMessage ("vista", CompLogLevelWarn, "couldn't create a window framebuffer");
-      logged = true;
-      release ();
-      return false;
-    }
-    updates = 0;
+    stale = true;
   }
+  if (!stale)
+    return true;
 
-  (*GL::bindFramebuffer) (GL::FRAMEBUFFER, fbo);
-  diagnose ();
+  /* Bound through compiz, so plugins that bind framebuffers of their own
+   * while the window draws (blur does) put this one back afterwards. */
+  GLFramebufferObject *old = fbo->bind ();
+  GLint ours, bound;
+  glGetIntegerv (GL::DRAW_FRAMEBUFFER_BINDING, &ours);
   glViewport (0, 0, width, height);
   glClearColor (0, 0, 0, 0);
   glClear (GL_COLOR_BUFFER_BIT);
@@ -211,11 +180,24 @@ Offscreen::update (CompWindow *w)
   attrib.opacity = OPAQUE;
   attrib.brightness = BRIGHT;
   attrib.saturation = COLOR;
-  gw->glDraw (transform, attrib, CompRegion::infinite (),
+  /* Drawn transformed, the window and its decoration ignore the region, so
+   * an empty one draws them whole. Blur, though, skips an empty region:
+   * there's nothing behind the window here for it to blur, and it would
+   * copy the screen from the wrong place to try. */
+  gw->glDraw (transform, attrib, CompRegion (),
               PAINT_WINDOW_TRANSFORMED_MASK | PAINT_WINDOW_TRANSLUCENT_MASK);
 
-  if (updates++ == 0)
-    drawnPixels = middleRowPixels (width, height);
+  glGetIntegerv (GL::DRAW_FRAMEBUFFER_BINDING, &bound);
+  GLFramebufferObject::rebind (old);
+  if (bound != ours)
+  {
+    compLogMessage ("vista", CompLogLevelWarn,
+                    "the framebuffer changed while a window was drawn "
+                    "offscreen; drawing windows directly");
+    broken = true;
+    release ();
+    return false;
+  }
   return true;
 }
 
@@ -252,7 +234,7 @@ Offscreen::draw (const GLMatrix &transform, const CompRect &dest, float opacity)
     glEnable (GL_BLEND);
     glBlendFunc (GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     GL::activeTexture (GL_TEXTURE0);
-    glBindTexture (GL_TEXTURE_2D, tex);
+    glBindTexture (GL_TEXTURE_2D, fbo->tex ()->name ());
     stream->render (transform);
     glBindTexture (GL_TEXTURE_2D, 0);
     glBlendFunc (src, dst);

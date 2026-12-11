@@ -170,12 +170,6 @@ Backdrop::Backdrop () :
 {
 }
 
-Backdrop::~Backdrop ()
-{
-  freeTarget (a);
-  freeTarget (b);
-}
-
 bool
 Backdrop::ensurePrograms ()
 {
@@ -202,41 +196,32 @@ Backdrop::ensureTarget (Target &t, int width, int height)
 {
   if (t.fbo && t.width == width && t.height == height)
     return true;
-  freeTarget (t);
 
-  glGenTextures (1, &t.tex);
-  glBindTexture (GL_TEXTURE_2D, t.tex);
-  glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA,
-                GL_UNSIGNED_BYTE, NULL);
+  /* Through compiz, which keeps track of which framebuffer is bound. */
+  t.fbo.reset (new GLFramebufferObject);
+  t.width = width;
+  t.height = height;
+  bool ok = t.fbo->allocate (CompSize (width, height));
+  if (ok)
+  {
+    GLFramebufferObject *old = t.fbo->bind ();
+    ok = t.fbo->checkStatus () && t.fbo->tex ()->target () == GL_TEXTURE_2D;
+    GLFramebufferObject::rebind (old);
+  }
+  if (!ok)
+  {
+    compLogMessage ("vista", CompLogLevelWarn, "couldn't create the backdrop framebuffer");
+    t.fbo.reset ();
+    return false;
+  }
+
+  glBindTexture (GL_TEXTURE_2D, t.tex ());
   glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
   glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   glBindTexture (GL_TEXTURE_2D, 0);
-
-  (*GL::genFramebuffers) (1, &t.fbo);
-  (*GL::bindFramebuffer) (GL::FRAMEBUFFER, t.fbo);
-  (*GL::framebufferTexture2D) (GL::FRAMEBUFFER, GL::COLOR_ATTACHMENT0,
-                               GL_TEXTURE_2D, t.tex, 0);
-  t.width = width;
-  t.height = height;
-  if ((*GL::checkFramebufferStatus) (GL::FRAMEBUFFER) != GL::FRAMEBUFFER_COMPLETE)
-  {
-    compLogMessage ("vista", CompLogLevelWarn, "couldn't create the backdrop framebuffer");
-    freeTarget (t);
-    return false;
-  }
   return true;
-}
-
-void
-Backdrop::freeTarget (Target &t)
-{
-  if (t.fbo)
-    (*GL::deleteFramebuffers) (1, &t.fbo);
-  if (t.tex)
-    glDeleteTextures (1, &t.tex);
-  t = Target ();
 }
 
 void
@@ -252,7 +237,7 @@ Backdrop::update (const CompRect &output)
   if (!ensureTarget (a, width, height) || !ensureTarget (b, width, height))
     return;
 
-  (*GL::bindFramebuffer) (GL::FRAMEBUFFER, a.fbo);
+  GLFramebufferObject *old = a.fbo->bind ();
   glViewport (0, 0, width, height);
   glClearColor (0.08f, 0.08f, 0.1f, 1);
   glClear (GL_COLOR_BUFFER_BIT);
@@ -284,6 +269,7 @@ Backdrop::update (const CompRect &output)
 
   blurPass (a, b, 1, 0);
   blurPass (b, a, 0, 1);
+  GLFramebufferObject::rebind (old);
   ready = true;
 }
 
@@ -323,7 +309,7 @@ Backdrop::drawSource (GLTexture *tex, const CompRect &rect, const CompRect &outp
 void
 Backdrop::blurPass (const Target &from, const Target &to, float dx, float dy)
 {
-  (*GL::bindFramebuffer) (GL::FRAMEBUFFER, to.fbo);
+  to.fbo->bind ();
   glViewport (0, 0, to.width, to.height);
 
   /* Dim on the last pass. */
@@ -337,7 +323,7 @@ Backdrop::blurPass (const Target &from, const Target &to, float dx, float dy)
   if (stream->end ())
   {
     GL::activeTexture (GL_TEXTURE0);
-    glBindTexture (GL_TEXTURE_2D, from.tex);
+    glBindTexture (GL_TEXTURE_2D, from.tex ());
     stream->render ();
     glBindTexture (GL_TEXTURE_2D, 0);
   }
@@ -347,7 +333,7 @@ Backdrop::blurPass (const Target &from, const Target &to, float dx, float dy)
 void
 Backdrop::draw (const GLMatrix &transform, const CompRect &dest, float opacity)
 {
-  if (!ready || opacity <= 0)
+  if (!ready || !a.fbo || opacity <= 0)
     return;
 
   GLVertexBuffer *stream = GLVertexBuffer::streamingBuffer ();
@@ -359,7 +345,7 @@ Backdrop::draw (const GLMatrix &transform, const CompRect &dest, float opacity)
   {
     glEnable (GL_BLEND);
     GL::activeTexture (GL_TEXTURE0);
-    glBindTexture (GL_TEXTURE_2D, a.tex);
+    glBindTexture (GL_TEXTURE_2D, a.tex ());
     stream->render (transform);
     glBindTexture (GL_TEXTURE_2D, 0);
     glDisable (GL_BLEND);
