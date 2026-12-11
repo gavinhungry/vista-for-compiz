@@ -10,6 +10,8 @@
 #include <core/screen.h>
 #include <core/window.h>
 
+#include "glstate.h"
+
 namespace vista
 {
 
@@ -149,40 +151,6 @@ rootPixmap (Display *dpy, Window root)
   }
   return None;
 }
-
-/* Saves the GL state the passes change, and puts it back. */
-class StateSaver
-{
-  public:
-    StateSaver ()
-    {
-      glGetIntegerv (GL::DRAW_FRAMEBUFFER_BINDING, &framebuffer);
-      glGetIntegerv (GL_VIEWPORT, viewport);
-      scissor = glIsEnabled (GL_SCISSOR_TEST);
-      blend = glIsEnabled (GL_BLEND);
-      cull = glIsEnabled (GL_CULL_FACE);
-      glDisable (GL_SCISSOR_TEST);
-      glDisable (GL_BLEND);
-      glDisable (GL_CULL_FACE);
-    }
-
-    ~StateSaver ()
-    {
-      (*GL::bindFramebuffer) (GL::FRAMEBUFFER, framebuffer);
-      glViewport (viewport[0], viewport[1], viewport[2], viewport[3]);
-      if (scissor)
-        glEnable (GL_SCISSOR_TEST);
-      if (blend)
-        glEnable (GL_BLEND);
-      if (cull)
-        glEnable (GL_CULL_FACE);
-    }
-
-  private:
-    GLint framebuffer;
-    GLint viewport[4];
-    GLboolean scissor, blend, cull;
-};
 
 void
 addQuad (GLVertexBuffer *stream, float x1, float y1, float x2, float y2,

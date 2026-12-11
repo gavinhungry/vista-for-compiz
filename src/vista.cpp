@@ -35,25 +35,6 @@ const int GAP = 24;
  * to its slot. */
 const float CARD_START_SCALE = 0.3f;
 
-/* Shrunk with plain bilinear filtering, text and decorations break up, and
- * compiz never mipmaps window textures. Instead, average a grid of samples
- * over the part of the texture each screen pixel covers. */
-const char *DOWNSCALE_FRAGMENT =
-  "void vista_fragment ()\n"
-  "{\n"
-  "  vec2 dx = dFdx (vTexCoord0);\n"
-  "  vec2 dy = dFdy (vTexCoord0);\n"
-  "  vec4 sum = vec4 (0.0);\n"
-  "  for (int i = 0; i < 4; i++)\n"
-  "  {\n"
-  "    for (int j = 0; j < 4; j++)\n"
-  "    {\n"
-  "      vec2 at = vec2 ((float (i) + 0.5) / 4.0 - 0.5, (float (j) + 0.5) / 4.0 - 0.5);\n"
-  "      sum += texture2D (texture0, vTexCoord0 + dx * at.x + dy * at.y);\n"
-  "    }\n"
-  "  }\n"
-  "  gl_FragColor = sum / 16.0;\n"
-  "}\n";
 
 /* Where a card animates in from and out to: the bottom centre of the work
  * area, small. */
@@ -736,10 +717,12 @@ VistaScreen::primaryOutput () const
 VistaWindow::VistaWindow (CompWindow *w) :
   PluginClassHandler<VistaWindow, CompWindow> (w),
   window (w),
+  cWindow (CompositeWindow::get (w)),
   gWindow (GLWindow::get (w)),
-  downscaling (false)
+  stale (true)
 {
   WindowInterface::setHandler (window, false);
+  CompositeWindowInterface::setHandler (cWindow, false);
   GLWindowInterface::setHandler (gWindow, false);
   if (VistaScreen::get (screen)->visible ())
     setHooks (true);
@@ -754,7 +737,10 @@ void
 VistaWindow::setHooks (bool on)
 {
   gWindow->glPaintSetEnabled (this, on);
-  gWindow->glDrawTextureSetEnabled (this, on);
+  cWindow->damageRectSetEnabled (this, on);
+  if (!on)
+    offscreen.release ();
+  stale = true;
   window->windowNotifySetEnabled (this, on);
   window->resizeNotifySetEnabled (this, on);
   window->moveNotifySetEnabled (this, on);
@@ -776,16 +762,29 @@ VistaWindow::glPaint (const GLWindowPaintAttrib &attrib, const GLMatrix &transfo
     RectF r = vs->itemRect (*item);
     CompRect frame = window->borderRect ();
     float scale = r.width / std::max (frame.width (), 1);
-    downscaling = scale < 0.99f;
+
+    /* Shrunk, it's drawn at full size offscreen, then scaled as one
+     * picture. */
+    if (scale < 0.99f)
+    {
+      offscreen.update (window, stale);
+      stale = false;
+      CompRect capture = Offscreen::captureRect (window);
+      CompRect dest (std::round (r.x + (capture.x () - frame.x ()) * scale),
+                     std::round (r.y + (capture.y () - frame.y ()) * scale),
+                     std::round (capture.width () * scale),
+                     std::round (capture.height () * scale));
+      offscreen.draw (transform, dest, (float) attrib.opacity / OPAQUE);
+      return true;
+    }
+
     GLMatrix wTransform (transform);
     /* On whole pixels, so edges (between the window and its decorations
      * too) don't straddle two. */
     wTransform.translate (std::round (r.x), std::round (r.y), 0);
     wTransform.scale (scale, scale, 1);
     wTransform.translate (-frame.x (), -frame.y (), 0);
-    bool status = gWindow->glPaint (attrib, wTransform, region, mask | PAINT_WINDOW_TRANSFORMED_MASK);
-    downscaling = false;
-    return status;
+    return gWindow->glPaint (attrib, wTransform, region, mask | PAINT_WINDOW_TRANSFORMED_MASK);
   }
 
   if (window->outputRect ().intersects (vs->primaryRect ()))
@@ -800,13 +799,11 @@ VistaWindow::glPaint (const GLWindowPaintAttrib &attrib, const GLMatrix &transfo
   return gWindow->glPaint (attrib, transform, region, mask);
 }
 
-void
-VistaWindow::glDrawTexture (GLTexture *texture, const GLMatrix &transform,
-                            const GLWindowPaintAttrib &attrib, unsigned int mask)
+bool
+VistaWindow::damageRect (bool initial, const CompRect &rect)
 {
-  if (downscaling)
-    gWindow->addShaders ("vista", "", DOWNSCALE_FRAGMENT);
-  gWindow->glDrawTexture (texture, transform, attrib, mask);
+  stale = true;
+  return cWindow->damageRect (initial, rect);
 }
 
 void

@@ -16,6 +16,7 @@
 #include "card.h"
 #include "layout.h"
 #include "nav.h"
+#include "offscreen.h"
 #include "vista_options.h"
 
 namespace vista
@@ -135,6 +136,7 @@ class VistaScreen :
 class VistaWindow :
   public PluginClassHandler<VistaWindow, CompWindow>,
   public WindowInterface,
+  public CompositeWindowInterface,
   public GLWindowInterface
 {
   public:
@@ -143,8 +145,7 @@ class VistaWindow :
 
     bool glPaint (const GLWindowPaintAttrib &, const GLMatrix &,
                   const CompRegion &, unsigned int) override;
-    void glDrawTexture (GLTexture *, const GLMatrix &,
-                        const GLWindowPaintAttrib &, unsigned int) override;
+    bool damageRect (bool, const CompRect &) override;
     void windowNotify (CompWindowNotify) override;
     void resizeNotify (int, int, int, int) override;
     void moveNotify (int, int, bool) override;
@@ -152,9 +153,13 @@ class VistaWindow :
     void setHooks (bool);
 
     CompWindow *window;
+    CompositeWindow *cWindow;
     GLWindow *gWindow;
-    /* Set while drawn shrunk in the overview. */
-    bool downscaling;
+
+  private:
+    vista::Offscreen offscreen;
+    /* Whether the window has changed since it was last drawn offscreen. */
+    bool stale;
 };
 
 class VistaPluginVTable :
