@@ -10,6 +10,7 @@
 #include <opengl/opengl.h>
 
 #include "anim.h"
+#include "backdrop.h"
 #include "layout.h"
 #include "vista_options.h"
 
@@ -111,13 +112,14 @@ class VistaScreen :
     vista::Item *itemAt (int x, int y);
     void setHover (vista::Item *);
     void activate (vista::Item &);
-    void drawBackdrop (const GLMatrix &, float opacity);
 
     CompScreen::GrabHandle grab;
     bool shown;
     bool painting;
     std::vector<vista::Item> items;
     CompRect primary;
+    vista::Backdrop backdrop;
+    bool backdropStale;
     vista::Rect area;
 
     /* The frame time, and the eased state at it. */

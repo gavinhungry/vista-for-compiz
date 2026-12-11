@@ -26,32 +26,6 @@ const int GAP = 24;
 const int SEARCH_MARGIN = 24;
 const int SEARCH_HEIGHT = 40;
 
-void
-fillRect (const GLMatrix &transform, const RectF &r, float red, float green,
-          float blue, float alpha)
-{
-  GLVertexBuffer *stream = GLVertexBuffer::streamingBuffer ();
-  GLfloat vertices[] = {
-    r.x, r.y, 0,
-    r.x, r.y + r.height, 0,
-    r.x + r.width, r.y, 0,
-    r.x + r.width, r.y + r.height, 0,
-  };
-  /* Premultiplied, as compiz blends. */
-  GLushort color[] = {
-    (GLushort) (red * alpha * 0xffff), (GLushort) (green * alpha * 0xffff),
-    (GLushort) (blue * alpha * 0xffff), (GLushort) (alpha * 0xffff),
-  };
-
-  glEnable (GL_BLEND);
-  stream->begin (GL_TRIANGLE_STRIP);
-  stream->addColors (1, color);
-  stream->addVertices (4, vertices);
-  if (stream->end ())
-    stream->render (transform);
-  glDisable (GL_BLEND);
-}
-
 }
 
 VistaScreen::VistaScreen (CompScreen *s) :
@@ -61,6 +35,7 @@ VistaScreen::VistaScreen (CompScreen *s) :
   grab (0),
   shown (false),
   painting (false),
+  backdropStale (false),
   detail (1),
   detailFrom (1),
   openNow (0),
@@ -139,6 +114,7 @@ VistaScreen::open ()
     detail = detailFrom = 1;
     openNow = 0;
     openness = Fade (0);
+    backdropStale = true;
     setShown (true);
   }
 
@@ -402,6 +378,12 @@ VistaScreen::glPaintOutput (const GLScreenPaintAttrib &attrib,
                             const GLMatrix &transform, const CompRegion &region,
                             CompOutput *output, unsigned int mask)
 {
+  if (backdropStale)
+  {
+    backdrop.update (primary);
+    backdropStale = false;
+  }
+
   mask |= PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS_MASK;
   if (!gScreen->glPaintOutput (attrib, transform, region, output, mask))
     return false;
@@ -409,7 +391,7 @@ VistaScreen::glPaintOutput (const GLScreenPaintAttrib &attrib,
   GLMatrix sTransform (transform);
   sTransform.toScreenSpace (output, -DEFAULT_Z_CAMERA);
 
-  drawBackdrop (sTransform, openNow);
+  backdrop.draw (sTransform, primary, openNow);
 
   painting = true;
   for (CompWindow *w : cScreen->getWindowPaintList ())
@@ -422,12 +404,6 @@ VistaScreen::glPaintOutput (const GLScreenPaintAttrib &attrib,
   }
   painting = false;
   return true;
-}
-
-void
-VistaScreen::drawBackdrop (const GLMatrix &transform, float opacity)
-{
-  fillRect (transform, RectF (primary), 0.1f, 0.1f, 0.12f, 0.8f * opacity);
 }
 
 const CompOutput &
