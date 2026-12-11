@@ -9,6 +9,7 @@
 
 #include "anim.h"
 #include "layout.h"
+#include "nav.h"
 
 using namespace vista;
 
@@ -151,6 +152,49 @@ passiveFadeHasIndependentEndpoints ()
   CHECK (detailAlpha (landing, false, 0.01f, 0.01f) == 1);
 }
 
+/* Three on top, two below:
+ *   0 1 2
+ *    3 4   */
+std::vector<RectF>
+grid ()
+{
+  return {
+    RectF (0, 0, 100, 100), RectF (150, 10, 100, 80), RectF (300, 0, 100, 100),
+    RectF (300 - 50, 200, 100, 100), RectF (50, 200, 100, 100),
+  };
+}
+
+void
+layoutOrderIsRowsThenColumns ()
+{
+  std::vector<int> order = layoutOrder (grid (), 24);
+  CHECK ((order == std::vector<int> { 0, 1, 2, 4, 3 }));
+}
+
+void
+neighboursStayInRowOrFindNearestRow ()
+{
+  std::vector<RectF> g = grid ();
+  CHECK (neighbour (g, 0, Direction::Right, 24) == 1);
+  CHECK (neighbour (g, 1, Direction::Left, 24) == 0);
+  CHECK (neighbour (g, 0, Direction::Left, 24) == -1);
+  CHECK (neighbour (g, 2, Direction::Right, 24) == -1);
+  /* Down from the top left goes to the closer of the bottom row. */
+  CHECK (neighbour (g, 0, Direction::Down, 24) == 4);
+  CHECK (neighbour (g, 2, Direction::Down, 24) == 3);
+  CHECK (neighbour (g, 3, Direction::Up, 24) == 2);
+  CHECK (neighbour (g, 0, Direction::Up, 24) == -1);
+  CHECK (neighbour (g, 4, Direction::Down, 24) == -1);
+}
+
+void
+entryIsTopRowNearestTheMiddle ()
+{
+  CHECK (entryPoint (grid (), 24, 200) == 1);
+  CHECK (entryPoint (grid (), 24, 0) == 0);
+  CHECK (entryPoint ({}, 24, 0) == -1);
+}
+
 }
 
 int
@@ -165,6 +209,9 @@ main ()
     manyWindowsUseSeveralRows,
     fadeEasesAndRetargets,
     passiveFadeHasIndependentEndpoints,
+    layoutOrderIsRowsThenColumns,
+    neighboursStayInRowOrFindNearestRow,
+    entryIsTopRowNearestTheMiddle,
   };
   for (auto &test : tests)
     test ();

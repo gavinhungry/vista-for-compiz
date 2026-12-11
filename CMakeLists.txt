@@ -11,6 +11,6 @@ include (CompizPlugin)
 compiz_plugin (vista PLUGINDEPS composite opengl PKGDEPS gl)
 
 enable_testing ()
-add_executable (vista_tests tests/tests.cpp src/layout.cpp)
+add_executable (vista_tests tests/tests.cpp src/layout.cpp src/nav.cpp)
 target_include_directories (vista_tests PRIVATE src)
 add_test (NAME vista_tests COMMAND vista_tests)

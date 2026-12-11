@@ -12,43 +12,17 @@
 #include "anim.h"
 #include "backdrop.h"
 #include "layout.h"
+#include "nav.h"
 #include "vista_options.h"
 
 namespace vista
 {
 
-struct RectF
+inline RectF
+toRectF (const CompRect &r)
 {
-  float x = 0, y = 0, width = 0, height = 0;
-
-  RectF () {}
-  RectF (float x, float y, float width, float height) :
-    x (x), y (y), width (width), height (height) {}
-  explicit RectF (const CompRect &r) :
-    x (r.x ()), y (r.y ()), width (r.width ()), height (r.height ()) {}
-  explicit RectF (const Rect &r) :
-    x (r.left), y (r.top), width (r.width ()), height (r.height ()) {}
-
-  static RectF lerp (const RectF &a, const RectF &b, float t)
-  {
-    return RectF (a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t,
-                  a.width + (b.width - a.width) * t,
-                  a.height + (b.height - a.height) * t);
-  }
-
-  /* Grown by `px` at each end of its longer side, keeping its aspect. */
-  RectF grown (float px) const
-  {
-    float s = 2 * px / std::max (std::max (width, height), 1.0f);
-    float dw = width * s, dh = height * s;
-    return RectF (x - dw / 2, y - dh / 2, width + dw, height + dh);
-  }
-
-  bool contains (float px, float py) const
-  {
-    return px >= x && px < x + width && py >= y && py < y + height;
-  }
-};
+  return RectF (r.x (), r.y (), r.width (), r.height ());
+}
 
 /* A window in the overview. */
 struct Item
@@ -111,6 +85,13 @@ class VistaScreen :
     void finishClose ();
     vista::Item *itemAt (int x, int y);
     void setHover (vista::Item *);
+    void setHighlight (Window);
+    void updateLifts ();
+    std::vector<vista::RectF> slots () const;
+    int highlightIndex () const;
+    void moveHighlight (vista::Direction);
+    void cycleHighlight (bool backwards);
+    bool handleKey (XKeyEvent &);
     void activate (vista::Item &);
 
     CompScreen::GrabHandle grab;
@@ -130,7 +111,9 @@ class VistaScreen :
     float detailFrom;
     float openNow;
 
+    /* The window under the mouse, and the one selected with the keyboard. */
     Window hovered;
+    Window highlight;
     Window pressed;
     unsigned int pressedButton;
     bool inDamage;

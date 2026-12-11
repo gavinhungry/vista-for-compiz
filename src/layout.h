@@ -3,21 +3,10 @@
 
 #include <vector>
 
+#include "geometry.h"
+
 namespace vista
 {
-
-struct Rect
-{
-  int left = 0, top = 0, right = 0, bottom = 0;
-
-  int width () const { return right - left; }
-  int height () const { return bottom - top; }
-
-  bool operator== (const Rect &o) const
-  {
-    return left == o.left && top == o.top && right == o.right && bottom == o.bottom;
-  }
-};
 
 /* GNOME-style "natural" layout, after UnalignedLayoutStrategy in
  * gnome-shell: windows are packed into balanced rows that keep their aspect

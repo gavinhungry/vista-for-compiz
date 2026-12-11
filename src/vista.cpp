@@ -40,6 +40,7 @@ VistaScreen::VistaScreen (CompScreen *s) :
   detailFrom (1),
   openNow (0),
   hovered (None),
+  highlight (None),
   pressed (None),
   pressedButton (0),
   inDamage (false)
@@ -106,11 +107,11 @@ VistaScreen::open ()
       Item item;
       item.id = w->id ();
       item.frame = Rect { r.x1 (), r.y1 (), r.x2 (), r.y2 () };
-      item.from = RectF (r);
+      item.from = toRectF (r);
       items.push_back (item);
     }
     relayout (false);
-    hovered = None;
+    hovered = highlight = None;
     detail = detailFrom = 1;
     openNow = 0;
     openness = Fade (0);
@@ -235,9 +236,133 @@ VistaScreen::setHover (Item *item)
   if (id == hovered)
     return;
   hovered = id;
+  updateLifts ();
+}
+
+void
+VistaScreen::setHighlight (Window id)
+{
+  if (id == highlight)
+    return;
+  highlight = id;
+  updateLifts ();
+}
+
+/* Lifts one window and lowers the rest: the keyboard selection if there is
+ * one (it follows the mouse while it's over a window anyway), otherwise the
+ * hovered window. */
+void
+VistaScreen::updateLifts ()
+{
+  Window lifted = highlight ? highlight : hovered;
   for (Item &it : items)
-    it.lift.retarget (it.id == id ? 1 : 0, optionGetAnimations (), HOVER_FADE, now);
+    it.lift.retarget (it.id == lifted ? 1 : 0, optionGetAnimations (), HOVER_FADE, now);
   cScreen->damageScreen ();
+}
+
+std::vector<RectF>
+VistaScreen::slots () const
+{
+  std::vector<RectF> result;
+  for (const Item &item : items)
+    result.push_back (item.to);
+  return result;
+}
+
+int
+VistaScreen::highlightIndex () const
+{
+  for (size_t i = 0; i < items.size (); i++)
+  {
+    if (items[i].id == highlight)
+      return i;
+  }
+  return -1;
+}
+
+/* With nothing selected, any arrow selects the top-row window nearest the
+ * centre. Within the grid it moves between windows, and Up from the top
+ * row clears the selection. */
+void
+VistaScreen::moveHighlight (Direction direction)
+{
+  std::vector<RectF> s = slots ();
+  int from = highlightIndex ();
+  int next;
+  if (from < 0)
+    next = entryPoint (s, GAP, (area.left + area.right) / 2.0f);
+  else
+  {
+    next = neighbour (s, from, direction, GAP);
+    if (next < 0 && direction != Direction::Up)
+      return;
+  }
+  setHighlight (next < 0 ? None : items[next].id);
+}
+
+/* Tab and Shift+Tab: the next or previous window in layout order, wrapping;
+ * from nothing selected, the first or last. */
+void
+VistaScreen::cycleHighlight (bool backwards)
+{
+  std::vector<int> order = layoutOrder (slots (), GAP);
+  if (order.empty ())
+    return;
+  int n = order.size ();
+  auto pos = std::find (order.begin (), order.end (), highlightIndex ());
+  int next;
+  if (pos == order.end ())
+    next = backwards ? order.back () : order.front ();
+  else
+    next = order[((pos - order.begin ()) + (backwards ? n - 1 : 1)) % n];
+  setHighlight (items[next].id);
+}
+
+bool
+VistaScreen::handleKey (XKeyEvent &event)
+{
+  KeySym sym = XkbKeycodeToKeysym (screen->dpy (), event.keycode, 0, 0);
+  switch (sym)
+  {
+    case XK_Escape:
+      close ();
+      return true;
+
+    /* Switches to the selected window, or selects the first. */
+    case XK_Return:
+    case XK_KP_Enter:
+    {
+      int i = highlightIndex ();
+      if (i >= 0)
+        activate (items[i]);
+      else
+      {
+        std::vector<int> order = layoutOrder (slots (), GAP);
+        if (!order.empty ())
+          setHighlight (items[order.front ()].id);
+      }
+      return true;
+    }
+
+    case XK_Left:
+      moveHighlight (Direction::Left);
+      return true;
+    case XK_Right:
+      moveHighlight (Direction::Right);
+      return true;
+    case XK_Up:
+      moveHighlight (Direction::Up);
+      return true;
+    case XK_Down:
+      moveHighlight (Direction::Down);
+      return true;
+
+    case XK_Tab:
+    case XK_ISO_Left_Tab:
+      cycleHighlight (event.state & ShiftMask);
+      return true;
+  }
+  return false;
 }
 
 void
@@ -260,6 +385,8 @@ VistaScreen::windowGone (CompWindow *w)
   now = Clock::now ();
   if (hovered == w->id ())
     hovered = None;
+  if (highlight == w->id ())
+    highlight = None;
   items.erase (it);
   if (grab)
     relayout (optionGetAnimations ());
@@ -276,12 +403,9 @@ VistaScreen::handleEvent (XEvent *event)
       case KeyPress:
         if (event->xkey.root == screen->root ())
         {
-          KeySym sym = XkbKeycodeToKeysym (screen->dpy (), event->xkey.keycode, 0, 0);
-          if (sym == XK_Escape)
-          {
-            close ();
+          now = Clock::now ();
+          if (handleKey (event->xkey))
             return;
-          }
         }
         break;
 
@@ -325,7 +449,13 @@ VistaScreen::handleEvent (XEvent *event)
           now = Clock::now ();
           /* Only once fully open and still. */
           if (openness.done (now) && openness.target () == 1)
-            setHover (itemAt (event->xmotion.x_root, event->xmotion.y_root));
+          {
+            Item *item = itemAt (event->xmotion.x_root, event->xmotion.y_root);
+            setHover (item);
+            /* Once a window is selected, the selection follows the mouse. */
+            if (highlight && item)
+              setHighlight (item->id);
+          }
         }
         break;
     }
