@@ -675,6 +675,16 @@ VistaScreen::glPaintOutput (const GLScreenPaintAttrib &attrib,
   return true;
 }
 
+const Offscreen::Behind *
+VistaScreen::behind () const
+{
+  GLuint texture = backdrop.texture ();
+  if (!texture || !CompPlugin::find ("blur"))
+    return NULL;
+  behindInfo = Offscreen::Behind { texture, primary };
+  return &behindInfo;
+}
+
 const CompOutput &
 VistaScreen::primaryOutput () const
 {
@@ -773,7 +783,7 @@ VistaWindow::glPaint (const GLWindowPaintAttrib &attrib, const GLMatrix &transfo
                      std::round (capture.width () * scale),
                      std::round (capture.height () * scale));
       bool drawn = offscreen.paint (window, stale, transform, dest,
-                                    (float) attrib.opacity / OPAQUE);
+                                    (float) attrib.opacity / OPAQUE, vs->behind ());
       stale = false;
       if (drawn)
         return true;

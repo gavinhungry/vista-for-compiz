@@ -22,6 +22,9 @@ class Backdrop
      * context, so call it while painting. */
     void update (const CompRect &output);
 
+    /* The blurred texture, or 0 if there isn't one. */
+    GLuint texture () const { return ready && a.fbo ? a.tex () : 0; }
+
     /* Draws it over `dest`, in screen space. */
     void draw (const GLMatrix &transform, const CompRect &dest, float opacity);
 

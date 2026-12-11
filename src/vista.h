@@ -77,6 +77,9 @@ class VistaScreen :
     vista::RectF baseRect (const vista::Item &) const;
     vista::RectF itemRect (const vista::Item &) const;
     const CompRect &primaryRect () const { return primary; }
+    /* The blurred wallpaper, for blur's place behind translucent windows
+     * drawn offscreen, if blur is in use. */
+    const vista::Offscreen::Behind *behind () const;
 
     void windowGone (CompWindow *);
     void windowRestored (CompWindow *);
@@ -111,6 +114,7 @@ class VistaScreen :
     CompRect primary;
     CompRect work;
     vista::Backdrop backdrop;
+    mutable vista::Offscreen::Behind behindInfo;
     vista::Label buildLabel;
     bool backdropStale;
     vista::Rect area;
