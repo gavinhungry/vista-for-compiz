@@ -118,6 +118,9 @@ class VistaScreen :
     std::vector<vista::RectF> slots (std::vector<vista::Item *> &which);
     void moveHighlight (vista::Direction);
     void cycleHighlight (bool backwards);
+    void resetBlink ();
+    bool blinkCaret ();
+    void pressBox (const XButtonEvent &, vista::SearchBox::Hit);
     bool editKey (KeySym, bool ctrl, bool shift);
     bool handleKey (XKeyEvent &);
     void activate (vista::Item &);
@@ -138,6 +141,17 @@ class VistaScreen :
     /* The filter's text. */
     vista::Field field;
     vista::Typing typing;
+    /* The part of the box under the mouse, and the one pressed. */
+    vista::SearchBox::Hit searchHover = vista::SearchBox::Hit::Outside;
+    vista::SearchBox::Hit pressedBox = vista::SearchBox::Hit::Outside;
+    /* Selecting text by dragging from it. */
+    bool dragging = false;
+    /* For double and triple clicks. */
+    Time lastClick = 0;
+    int lastClickX = 0, lastClickY = 0, clicks = 0;
+    bool caretOn = true;
+    CompTimer blink;
+    vista::Clock::time_point blinkStart;
 
     /* The frame time, and the eased state at it. */
     vista::Clock::time_point now;

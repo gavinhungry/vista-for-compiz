@@ -18,8 +18,8 @@ Features
   the overview gives way to the question.
 - Windows that open, close or resize while the overview is open are added,
   removed or laid out again.
-
-Not yet: typing to filter windows.
+- Type to filter windows by title or application, in a GNOME Shell style
+  search box. Dead keys and Compose sequences work.
 
 Usage
 -----
@@ -27,13 +27,19 @@ Usage
 | Action                           | Result                           |
 | -------------------------------- | -------------------------------- |
 | Hotkey (default `Super+Shift+O`) | Open or close the overview       |
+| Type                             | Filter the windows               |
 | Click a window                   | Switch to it                     |
 | Middle-click a window            | Close it                         |
-| Arrow keys                       | Pick a window with the keyboard  |
+| Down / Up                        | Into the grid / back to the box  |
+| Arrow keys in the grid           | Pick a window with the keyboard  |
 | Tab / Shift+Tab                  | Next / previous window           |
 | Enter                            | Pick first window / switch to it |
-| Esc                              | Close the overview               |
+| Esc                              | Clear the filter, then close     |
 | Right-click or background        | Close the overview               |
+
+The search box has focus whenever no window is picked, and the usual editing
+keys work in it. Typing with a window picked goes back to the box; `/` goes
+back without typing.
 
 Configuration
 -------------
@@ -48,6 +54,7 @@ In CompizConfig Settings Manager, under "Vista":
 | Show Minimized Windows | on              | Show minimized windows as cards             |
 | Animations             | on              | Animate opening, closing and hover          |
 | Smooth Window Scaling  | on              | Shrink windows smoothly (see below)         |
+| Accent Colour          | GNOME blue      | The search box's focus ring and selection   |
 
 With Smooth Window Scaling, each shrunk window is drawn at full size
 offscreen, then scaled down as one picture, so its text and decoration stay
@@ -62,7 +69,7 @@ Building
 --------
 
 Needs Compiz 0.9.14 and its development files (with the animation plugin),
-cairo, pango, CMake and a C++17 compiler.
+cairo, pango, libxkbcommon, CMake and a C++17 compiler.
 
 ```
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -94,8 +101,8 @@ there too, with settings kept in memory only.
 ./dev.sh stop               stop it all
 ```
 
-The layout, easing and keyboard navigation don't depend on Compiz, and are
-covered by the tests in `tests/`.
+The layout, easing, keyboard navigation, filter text and typing don't depend
+on Compiz, and are covered by the tests in `tests/`.
 
 License
 -------

@@ -247,7 +247,8 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
   cairo_move_to (cr, clear ? x : x + PLACEHOLDER_GAP, top);
   setForeground (cr, clear ? foreground : DIM);
   pango_cairo_show_layout (cr, layout);
-  if (focused && caretOn)
+  /* As in GNOME Shell, a selection replaces the caret. */
+  if (focused && caretOn && start == end)
   {
     cairo_rectangle (cr, std::round (x + caret), top, 1, logical.height);
     setForeground (cr, 1);

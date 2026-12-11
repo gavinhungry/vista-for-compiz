@@ -32,6 +32,14 @@ const int PADDING = 48;
 const int GAP = 24;
 /* Space above and below the filter box, which sits above the grid. */
 const int SEARCH_MARGIN = 24;
+/* The caret's blink, on and off, as GTK's, which stops after a while
+ * without typing. */
+const unsigned int BLINK_MS = 600;
+const float BLINK_TIMEOUT = 10;
+/* Clicks closer together than this, in time and space, make a double
+ * click. */
+const Time MULTI_CLICK_MS = 400;
+const int MULTI_CLICK_DISTANCE = 4;
 
 /* Size of a minimized window's card when it starts animating in, relative
  * to its slot. */
@@ -96,6 +104,9 @@ VistaScreen::VistaScreen (CompScreen *s) :
   };
   optionSetInitiateKeyInitiate (initiate);
   optionSetInitiateEdgeInitiate (initiate);
+
+  blink.setTimes (BLINK_MS, BLINK_MS);
+  blink.setCallback ([this] { return blinkCaret (); });
 
   /* Default matches are only compiled once settings are loaded; do it now
    * in case nothing sets this one. */
@@ -177,6 +188,10 @@ VistaScreen::open ()
   }
 
   pressed = None;
+  pressedBox = SearchBox::Hit::Outside;
+  dragging = false;
+  searchHover = SearchBox::Hit::Outside;
+  resetBlink ();
   closing.clear ();
   detailFrom = detail;
   openness.retarget (1, optionGetAnimations (), DURATION, now);
@@ -196,6 +211,9 @@ VistaScreen::close ()
   now = Clock::now ();
   hovered = highlight = None;
   typing.reset ();
+  blink.stop ();
+  caretOn = true;
+  dragging = false;
   updateLifts ();
   detailFrom = detail;
   openness.retarget (0, optionGetAnimations (), DURATION, now);
@@ -343,15 +361,23 @@ VistaScreen::itemAt (int x, int y)
   return NULL;
 }
 
-/* A pointing hand over a window or card, wherever it is right now, and an
+/* A text cursor over the filter box's text (and while selecting it), a
+ * pointing hand over a window or card, wherever it is right now, and an
  * arrow elsewhere. */
 void
 VistaScreen::updateCursor ()
 {
   if (!grab)
     return;
-  Cursor want = itemAt (pointerX, pointerY) ? screen->cursorCache (XC_hand2)
-                                            : screen->normalCursor ();
+  SearchBox::Hit hit = dragging ? SearchBox::Hit::Text
+                                : searchBox.hit (pointerX, pointerY, field);
+  Cursor want;
+  if (hit == SearchBox::Hit::Text)
+    want = screen->cursorCache (XC_xterm);
+  else if (hit == SearchBox::Hit::Outside && itemAt (pointerX, pointerY))
+    want = screen->cursorCache (XC_hand2);
+  else
+    want = screen->normalCursor ();
   if (want && want != cursor)
   {
     cursor = want;
@@ -375,7 +401,65 @@ VistaScreen::setHighlight (Window id)
   if (id == highlight)
     return;
   highlight = id;
+  if (!highlight)
+    resetBlink ();
   updateLifts ();
+}
+
+/* Shows the caret and starts its blink again, as after typing. */
+void
+VistaScreen::resetBlink ()
+{
+  caretOn = true;
+  blinkStart = Clock::now ();
+  blink.stop ();
+  if (grab)
+    blink.start ();
+  cScreen->damageScreen ();
+}
+
+bool
+VistaScreen::blinkCaret ()
+{
+  float idle = std::chrono::duration<float> (Clock::now () - blinkStart).count ();
+  bool on = caretOn;
+  bool blinking = grab && !highlight && idle < BLINK_TIMEOUT;
+  caretOn = blinking ? !caretOn : true;
+  if (caretOn != on)
+    cScreen->damageScreen ();
+  return blinking;
+}
+
+/* A press in the filter box focuses it. In the text, it puts the caret
+ * there (Shift extends the selection) and starts selecting by dragging; a
+ * double click selects a word, and a triple click all of it. */
+void
+VistaScreen::pressBox (const XButtonEvent &event, SearchBox::Hit hit)
+{
+  setHighlight (None);
+  typing.reset ();
+  if (hit != SearchBox::Hit::Text)
+    return;
+
+  bool again = event.time - lastClick < MULTI_CLICK_MS &&
+               std::abs (event.x_root - lastClickX) <= MULTI_CLICK_DISTANCE &&
+               std::abs (event.y_root - lastClickY) <= MULTI_CLICK_DISTANCE;
+  clicks = again ? clicks % 3 + 1 : 1;
+  lastClick = event.time;
+  lastClickX = event.x_root;
+  lastClickY = event.y_root;
+
+  size_t pos = searchBox.positionAt (field, event.x_root);
+  if (clicks == 2)
+    field.selectWordAt (pos);
+  else if (clicks == 3)
+    field.selectAll ();
+  else
+  {
+    field.setCaret (pos, event.state & ShiftMask);
+    dragging = true;
+  }
+  resetBlink ();
 }
 
 /* Lifts one window and lowers the rest: the keyboard selection if there is
@@ -731,7 +815,11 @@ VistaScreen::handleEvent (XEvent *event)
         {
           now = Clock::now ();
           if (handleKey (event->xkey))
+          {
+            if (!highlight)
+              resetBlink ();
             return;
+          }
         }
         break;
 
@@ -739,9 +827,16 @@ VistaScreen::handleEvent (XEvent *event)
         if (event->xbutton.root == screen->root ())
         {
           now = Clock::now ();
+          pressedButton = event->xbutton.button;
+          pressedBox = searchBox.hit (event->xbutton.x_root, event->xbutton.y_root, field);
+          if (pressedBox != SearchBox::Hit::Outside)
+          {
+            if (pressedButton == Button1)
+              pressBox (event->xbutton, pressedBox);
+            return;
+          }
           Item *item = itemAt (event->xbutton.x_root, event->xbutton.y_root);
           pressed = item ? item->id : None;
-          pressedButton = event->xbutton.button;
           return;
         }
         break;
@@ -751,9 +846,26 @@ VistaScreen::handleEvent (XEvent *event)
             event->xbutton.button == pressedButton)
         {
           now = Clock::now ();
+          pressedButton = 0;
+          /* The box never closes the overview; its clear button clears
+           * it. */
+          if (pressedBox != SearchBox::Hit::Outside)
+          {
+            if (pressedBox == SearchBox::Hit::Clear && event->xbutton.button == Button1 &&
+                searchBox.hit (event->xbutton.x_root, event->xbutton.y_root, field) ==
+                  SearchBox::Hit::Clear)
+            {
+              field.clear ();
+              updateFilter ();
+              resetBlink ();
+            }
+            pressedBox = SearchBox::Hit::Outside;
+            dragging = false;
+            updateCursor ();
+            return;
+          }
           Item *item = itemAt (event->xbutton.x_root, event->xbutton.y_root);
           Window id = item ? item->id : None;
-          pressedButton = 0;
           if (id != pressed)
             return;
           if (!item || event->xbutton.button == Button3)
@@ -791,6 +903,17 @@ VistaScreen::handleEvent (XEvent *event)
         if (event->xmotion.root == screen->root ())
         {
           now = Clock::now ();
+          if (dragging)
+          {
+            field.setCaret (searchBox.positionAt (field, event->xmotion.x_root), true);
+            resetBlink ();
+          }
+          SearchBox::Hit hover = searchBox.hit (event->xmotion.x_root, event->xmotion.y_root, field);
+          if (hover != searchHover)
+          {
+            searchHover = hover;
+            cScreen->damageScreen ();
+          }
           updateCursor ();
           /* Only once fully open and still. */
           if (openness.done (now) && openness.target () == 1)
@@ -892,8 +1015,7 @@ VistaScreen::glPaintOutput (const GLScreenPaintAttrib &attrib,
   painting = false;
 
   /* Over the windows, which can pass under it while they move. */
-  searchBox.update (field, !highlight, true, SearchBox::Hit::Outside,
-                    optionGetAccentColor ());
+  searchBox.update (field, !highlight, caretOn, searchHover, optionGetAccentColor ());
   searchBox.draw (sTransform, openNow);
   return true;
 }
