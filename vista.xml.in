@@ -28,6 +28,19 @@
           <_long>Open or close the overview</_long>
         </option>
       </group>
+      <group>
+        <_short>Behaviour</_short>
+        <option name="window_match" type="match">
+          <_short>Windows</_short>
+          <_long>Limits which windows are shown in the overview. Only normal windows and dialogs that don't belong to another window are shown, and only those on the primary monitor's current workspace.</_long>
+          <default>any</default>
+        </option>
+        <option name="animations" type="bool">
+          <_short>Animations</_short>
+          <_long>Animate opening and closing the overview, and the windows in it</_long>
+          <default>true</default>
+        </option>
+      </group>
     </options>
   </plugin>
 </compiz>

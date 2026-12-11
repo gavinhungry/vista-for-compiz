@@ -8,7 +8,7 @@ find_package (Compiz REQUIRED)
 
 include (CompizPlugin)
 
-compiz_plugin (vista PLUGINDEPS composite opengl)
+compiz_plugin (vista PLUGINDEPS composite opengl PKGDEPS gl)
 
 enable_testing ()
 add_executable (vista_tests tests/tests.cpp src/layout.cpp)
