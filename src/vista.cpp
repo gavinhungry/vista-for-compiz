@@ -23,12 +23,11 @@ const float HOVER_FADE = 0.150f;
 /* How far the hovered window grows at each end of its longer side. */
 const float HOVER_LIFT = 12;
 
-/* Space around the grid, and between windows in it. */
+/* Space around the grid, and between windows in it. The search box, once
+ * there is one, will need a band above the grid: vista keeps 24 px either
+ * side of its 40 px box. */
 const int PADDING = 48;
 const int GAP = 24;
-/* The band at the top kept for the search box: its margins and height. */
-const int SEARCH_MARGIN = 24;
-const int SEARCH_HEIGHT = 40;
 
 /* Size of a minimized window's card when it starts animating in, relative
  * to its slot. */
@@ -111,8 +110,7 @@ VistaScreen::open ()
     const CompOutput &output = primaryOutput ();
     primary = output;
     work = output.workArea () & output;
-    area = Rect { work.x1 () + PADDING,
-                  work.y1 () + SEARCH_MARGIN + SEARCH_HEIGHT + SEARCH_MARGIN,
+    area = Rect { work.x1 () + PADDING, work.y1 () + PADDING,
                   work.x2 () - PADDING, work.y2 () - PADDING };
 
     items.clear ();

@@ -19,8 +19,7 @@ Features
 - Windows that open, close or resize while the overview is open are added,
   removed or laid out again.
 
-Not yet: typing to filter windows. The space for the search box is already
-kept at the top.
+Not yet: typing to filter windows.
 
 Usage
 -----
