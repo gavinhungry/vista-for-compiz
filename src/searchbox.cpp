@@ -1,0 +1,281 @@
+#include "searchbox.h"
+#include "drawing.h"
+
+#include <cmath>
+#include <cstring>
+
+#include <pango/pangocairo.h>
+
+namespace vista
+{
+
+namespace
+{
+
+/* As GNOME Shell's entries: the padding inside the pill, and the icons'
+ * size and the space either side of them. */
+const int PADDING = 9;
+const int ICON_SIZE = 16;
+const int ICON_MARGIN = 4;
+const int FONT_SIZE = 14;
+/* Between the caret and the placeholder. */
+const int PLACEHOLDER_GAP = 2;
+const char *PLACEHOLDER = "Type to filter windows";
+
+/* GNOME Shell's overview, which is always dark: the entry's background
+ * (the light foreground mixed into the dark background), lighter on
+ * hover. */
+const double FILL[3] = { 64 / 255.0, 64 / 255.0, 68 / 255.0 };
+const double FILL_HOVER[3] = { 74 / 255.0, 74 / 255.0, 78 / 255.0 };
+const double FILL_ALPHA = 0.92;
+/* Text, the placeholder and icons are the foreground at this strength,
+ * until focused or hovered. */
+const double DIM = 0.7;
+const double FOREGROUND[3] = { 250 / 255.0, 250 / 255.0, 251 / 255.0 };
+
+PangoLayout *
+makeLayout (cairo_t *cr, const std::string &text)
+{
+  PangoLayout *layout = pango_cairo_create_layout (cr);
+  PangoFontDescription *font = pango_font_description_from_string ("Sans");
+  pango_font_description_set_absolute_size (font, FONT_SIZE * PANGO_SCALE);
+  pango_layout_set_font_description (layout, font);
+  pango_font_description_free (font);
+  pango_layout_set_single_paragraph_mode (layout, TRUE);
+  pango_layout_set_text (layout, text.c_str (), -1);
+  return layout;
+}
+
+/* The x-coordinate of the caret before byte `index`, in pixels. */
+double
+caretX (PangoLayout *layout, size_t index)
+{
+  PangoRectangle pos;
+  pango_layout_index_to_pos (layout, index, &pos);
+  return (double) pos.x / PANGO_SCALE;
+}
+
+void
+setForeground (cairo_t *cr, double alpha)
+{
+  cairo_set_source_rgba (cr, FOREGROUND[0], FOREGROUND[1], FOREGROUND[2], alpha);
+}
+
+/* GNOME's edit-find icon: a lens with a handle down to the right, centred
+ * at (cx, cy). */
+void
+searchIcon (cairo_t *cr, double cx, double cy)
+{
+  cairo_set_line_width (cr, 2);
+  cairo_set_line_cap (cr, CAIRO_LINE_CAP_ROUND);
+  cairo_new_path (cr);
+  cairo_arc (cr, cx - 1.5, cy - 1.5, 5, 0, 2 * M_PI);
+  cairo_stroke (cr);
+  cairo_move_to (cr, cx + 2.5, cy + 2.5);
+  cairo_line_to (cr, cx + 6.5, cy + 6.5);
+  cairo_stroke (cr);
+}
+
+/* GNOME's edit-clear icon: a disc with a cross cut out of it. */
+void
+clearIcon (cairo_t *cr, double cx, double cy)
+{
+  cairo_new_path (cr);
+  cairo_arc (cr, cx, cy, 7.5, 0, 2 * M_PI);
+  cairo_fill (cr);
+  cairo_save (cr);
+  cairo_set_operator (cr, CAIRO_OPERATOR_CLEAR);
+  cairo_set_line_width (cr, 1.75);
+  cairo_set_line_cap (cr, CAIRO_LINE_CAP_ROUND);
+  cairo_move_to (cr, cx - 3, cy - 3);
+  cairo_line_to (cr, cx + 3, cy + 3);
+  cairo_move_to (cr, cx + 3, cy - 3);
+  cairo_line_to (cr, cx - 3, cy + 3);
+  cairo_stroke (cr);
+  cairo_restore (cr);
+}
+
+}
+
+bool
+SearchBox::State::operator== (const State &o) const
+{
+  return text == o.text && caret == o.caret && selection == o.selection &&
+         focused == o.focused && caretOn == o.caretOn && hover == o.hover &&
+         std::memcmp (accent, o.accent, sizeof accent) == 0;
+}
+
+void
+SearchBox::place (const CompRect &rect)
+{
+  if (rect == box)
+    return;
+  box = rect;
+  drawn = false;
+  scroll = 0;
+}
+
+int
+SearchBox::textLeft () const
+{
+  return PADDING + ICON_MARGIN + ICON_SIZE + ICON_MARGIN;
+}
+
+int
+SearchBox::textRight (bool clear) const
+{
+  return box.width () - (clear ? textLeft () : PADDING);
+}
+
+SearchBox::Hit
+SearchBox::hit (int x, int y, const Field &field) const
+{
+  if (!box.contains (CompPoint (x, y)))
+    return Hit::Outside;
+  if (!field.empty () && x - box.x1 () >= textRight (true))
+    return Hit::Clear;
+  return Hit::Text;
+}
+
+size_t
+SearchBox::positionAt (const Field &field, int x) const
+{
+  if (field.empty ())
+    return 0;
+  cairo_surface_t *surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, 1, 1);
+  cairo_t *cr = cairo_create (surface);
+  std::string text = field.utf8 ();
+  PangoLayout *layout = makeLayout (cr, text);
+  double local = x - box.x1 () - textLeft () + scroll;
+  int index, trailing;
+  pango_layout_xy_to_index (layout, std::round (local * PANGO_SCALE), 0, &index, &trailing);
+  g_object_unref (layout);
+  cairo_destroy (cr);
+  cairo_surface_destroy (surface);
+  /* `trailing` is in characters: past the middle of one, after it. */
+  return field.charOffset (index) + trailing;
+}
+
+void
+SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
+                   const unsigned short accentColor[3])
+{
+  State state;
+  state.text = field.utf8 ();
+  state.caret = field.caret ();
+  state.selection = field.selection ();
+  state.focused = focused;
+  state.caretOn = caretOn;
+  state.hover = hover;
+  std::memcpy (state.accent, accentColor, sizeof state.accent);
+  if (drawn && state == shown)
+    return;
+  shown = state;
+  drawn = true;
+
+  int w = std::max (box.width (), 1), h = std::max (box.height (), 1);
+  double accent[3] = { accentColor[0] / 65535.0, accentColor[1] / 65535.0,
+                       accentColor[2] / 65535.0 };
+  cairo_surface_t *surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, w, h);
+  cairo_t *cr = cairo_create (surface);
+
+  /* The pill: focused, tinted with the accent and ringed with it. */
+  const double *fill = hover != Hit::Outside ? FILL_HOVER : FILL;
+  double r = fill[0], g = fill[1], b = fill[2];
+  if (focused)
+  {
+    r = FILL[0] * 0.95 + accent[0] * 0.05;
+    g = FILL[1] * 0.95 + accent[1] * 0.05;
+    b = FILL[2] * 0.95 + accent[2] * 0.05;
+  }
+  roundedRect (cr, 0, 0, w, h, h / 2.0);
+  cairo_set_source_rgba (cr, r, g, b, FILL_ALPHA);
+  cairo_fill (cr);
+  if (focused)
+  {
+    roundedRect (cr, 1, 1, w - 2, h - 2, (h - 2) / 2.0);
+    cairo_set_source_rgba (cr, accent[0], accent[1], accent[2], 0.8);
+    cairo_set_line_width (cr, 2);
+    cairo_stroke (cr);
+  }
+
+  double foreground = focused ? 1 : DIM;
+  double iconCentre = PADDING + ICON_MARGIN + ICON_SIZE / 2.0;
+  setForeground (cr, DIM);
+  searchIcon (cr, iconCentre, h / 2.0);
+  bool clear = !field.empty ();
+  if (clear)
+  {
+    setForeground (cr, hover == Hit::Clear ? 1 : DIM);
+    clearIcon (cr, w - iconCentre, h / 2.0);
+  }
+
+  /* Subpixel antialiasing needs an opaque background to land on. */
+  cairo_font_options_t *options = cairo_font_options_create ();
+  cairo_font_options_set_antialias (options, CAIRO_ANTIALIAS_GRAY);
+  cairo_set_font_options (cr, options);
+  cairo_font_options_destroy (options);
+
+  int left = textLeft (), right = textRight (clear);
+  PangoLayout *layout = makeLayout (cr, clear ? state.text : PLACEHOLDER);
+  PangoRectangle logical;
+  pango_layout_get_pixel_extents (layout, NULL, &logical);
+  double top = std::round ((h - logical.height) / 2.0);
+
+  /* Scrolled just enough to keep the caret in view, and no further than
+   * the end of the text. */
+  double caret = clear ? caretX (layout, field.byteOffset (field.caret ())) : 0;
+  double avail = right - left - 1;
+  double textWidth = clear ? logical.width : 0;
+  scroll = std::min (scroll, caret);
+  scroll = std::max (scroll, caret - avail);
+  scroll = std::max (std::min (scroll, textWidth - avail), 0.0);
+  double x = left - std::round (scroll);
+
+  cairo_save (cr);
+  cairo_rectangle (cr, left, 0, right - left, h);
+  cairo_clip (cr);
+  auto [start, end] = field.selection ();
+  if (focused && clear && start != end)
+  {
+    double x1 = caretX (layout, field.byteOffset (start));
+    double x2 = caretX (layout, field.byteOffset (end));
+    cairo_rectangle (cr, x + x1, top, x2 - x1, logical.height);
+    cairo_set_source_rgba (cr, accent[0], accent[1], accent[2], 0.3);
+    cairo_fill (cr);
+  }
+  cairo_move_to (cr, clear ? x : x + PLACEHOLDER_GAP, top);
+  setForeground (cr, clear ? foreground : DIM);
+  pango_cairo_show_layout (cr, layout);
+  if (focused && caretOn)
+  {
+    cairo_rectangle (cr, std::round (x + caret), top, 1, logical.height);
+    setForeground (cr, 1);
+    cairo_fill (cr);
+  }
+  cairo_restore (cr);
+  g_object_unref (layout);
+
+  texture = toTexture (surface, w, h);
+  cairo_destroy (cr);
+  cairo_surface_destroy (surface);
+}
+
+void
+SearchBox::draw (const GLMatrix &transform, float opacity) const
+{
+  if (texture.empty () || opacity <= 0)
+    return;
+
+  GLint src, dst;
+  glGetIntegerv (GL_BLEND_SRC, &src);
+  glGetIntegerv (GL_BLEND_DST, &dst);
+  glEnable (GL_BLEND);
+  glBlendFunc (GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+  drawTexture (transform, texture, RectF (box.x (), box.y (), box.width (), box.height ()),
+               box.width (), box.height (), opacity);
+  glBlendFunc (src, dst);
+  glDisable (GL_BLEND);
+}
+
+}

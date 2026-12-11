@@ -1,6 +1,8 @@
 #ifndef VISTA_CARD_H
 #define VISTA_CARD_H
 
+#include <string>
+
 #include <core/window.h>
 #include <opengl/opengl.h>
 
@@ -8,6 +10,9 @@
 
 namespace vista
 {
+
+/* A window's title, UTF-8. */
+std::string windowTitle (Window id);
 
 /* A minimized window in the overview: a rounded card with the window's
  * icon and title. */

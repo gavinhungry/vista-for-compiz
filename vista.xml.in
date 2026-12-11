@@ -45,6 +45,15 @@
           <_long>Draw each shrunk window at full size first, then scale it down as one picture, so its text and decoration stay smooth. Turn off if windows don't show in the overview.</_long>
           <default>true</default>
         </option>
+        <option name="accent_color" type="color">
+          <_short>Accent Colour</_short>
+          <_long>Colour of the filter box's focus ring and selected text</_long>
+          <default>
+            <red>0x3535</red>
+            <green>0x8484</green>
+            <blue>0xe4e4</blue>
+          </default>
+        </option>
         <option name="animations" type="bool">
           <_short>Animations</_short>
           <_long>Animate opening and closing the overview, and the windows in it</_long>

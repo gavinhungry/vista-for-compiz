@@ -17,6 +17,8 @@
 #include "layout.h"
 #include "nav.h"
 #include "offscreen.h"
+#include "search.h"
+#include "searchbox.h"
 #include "vista_options.h"
 
 namespace vista
@@ -120,6 +122,9 @@ class VistaScreen :
     mutable vista::Offscreen::Behind behindInfo;
     bool backdropStale;
     vista::Rect area;
+    vista::SearchBox searchBox;
+    /* The filter's text. */
+    vista::Field field;
 
     /* The frame time, and the eased state at it. */
     vista::Clock::time_point now;
