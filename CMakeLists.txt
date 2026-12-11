@@ -18,6 +18,13 @@ add_custom_target (vista_version
           -P ${CMAKE_SOURCE_DIR}/cmake/version.cmake
   BYPRODUCTS ${VERSION_DIR}/vista_version.h)
 add_dependencies (vista vista_version)
+
+# GCC marks template statics (from PluginClassHandler) as unique symbols,
+# and a library with any is never unloaded: turning the plugin off and on
+# again would keep running the old build.
+if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  target_compile_options (vista PRIVATE -fno-gnu-unique)
+endif ()
 target_include_directories (vista PRIVATE ${VERSION_DIR})
 
 enable_testing ()

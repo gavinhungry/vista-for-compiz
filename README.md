@@ -67,7 +67,7 @@ cmake --install build
 
 By default this installs to `~/.compiz-1`. Enable "Vista" in CompizConfig
 Settings Manager afterwards. After installing an update, untick and tick it
-again (or restart compiz) to load the new build. Compiz's log names the commit
+again to load the new build. Compiz's log names the commit
 each build came from (`vista f1cef40`), and so does the overview with "Show
 Build ID" on; `-dirty` means it had uncommitted changes.
 

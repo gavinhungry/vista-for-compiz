@@ -127,8 +127,7 @@ case ${1:-} in
   install)
     build
     cmake --install build
-    echo "Reload the plugin to use it: untick and tick Vista in CCSM, or run"
-    echo "compiz --replace &"
+    echo "Untick and tick Vista in CCSM to load the new build."
     ;;
   start) start ;;
   stop) stop ;;
