@@ -10,6 +10,7 @@
 #include "anim.h"
 #include "layout.h"
 #include "nav.h"
+#include "search.h"
 
 using namespace vista;
 
@@ -195,6 +196,142 @@ entryIsTopRowNearestTheMiddle ()
   CHECK (entryPoint ({}, 24, 0) == -1);
 }
 
+void
+emptyQueryMatchesEverything ()
+{
+  CHECK (matches ("", { "Anything", "app" }));
+  CHECK (matches ("  ", { "", "" }));
+}
+
+void
+matchesTitleIgnoringCase ()
+{
+  CHECK (matches ("readme", { "README.md - Visual Studio Code", "code" }));
+  CHECK (!matches ("notes", { "README.md - Visual Studio Code", "code" }));
+  CHECK (matches ("ÄRGER", { "Ärger.txt", "gedit" }));
+}
+
+void
+matchesApplicationName ()
+{
+  CHECK (matches ("term", { "~/devel", "xfce4-terminal", "Xfce4-terminal" }));
+  CHECK (matches (" code ", { "main.rs", "Code" }));
+}
+
+std::pair<size_t, size_t>
+span (size_t start, size_t end)
+{
+  return { start, end };
+}
+
+Field
+field (const char *text)
+{
+  Field f;
+  f.insert (text);
+  return f;
+}
+
+void
+typingAndBackspace ()
+{
+  Field f = field ("helo");
+  f.moveCaret (Field::Motion::Left, false);
+  f.insert ("l");
+  CHECK (f.utf8 () == "hello");
+  f.moveCaret (Field::Motion::End, false);
+  f.backspace (false);
+  CHECK (f.utf8 () == "hell");
+  CHECK (f.caret () == 4);
+}
+
+void
+selectionIsReplaced ()
+{
+  Field f = field ("hello world");
+  f.moveCaret (Field::Motion::Home, false);
+  f.moveCaret (Field::Motion::WordRight, true);
+  CHECK (f.selection () == span (0, 5));
+  f.insert ("big");
+  CHECK (f.utf8 () == "big world");
+  f.selectAll ();
+  f.insert ("x");
+  CHECK (f.utf8 () == "x");
+}
+
+void
+arrowsCollapseSelection ()
+{
+  Field f = field ("abcd");
+  f.selectAll ();
+  f.moveCaret (Field::Motion::Left, false);
+  CHECK (f.caret () == 0 && f.selection ().second == 0);
+  f.selectAll ();
+  f.moveCaret (Field::Motion::Right, false);
+  CHECK (f.caret () == 4 && f.selection ().first == 4);
+}
+
+void
+wordMotionAndDeletion ()
+{
+  Field f = field ("one two  three");
+  f.moveCaret (Field::Motion::WordLeft, false);
+  CHECK (f.caret () == 9);
+  f.moveCaret (Field::Motion::WordLeft, false);
+  CHECK (f.caret () == 4);
+  f.moveCaret (Field::Motion::WordRight, false);
+  CHECK (f.caret () == 7);
+  f.moveCaret (Field::Motion::End, false);
+  f.backspace (true);
+  CHECK (f.utf8 () == "one two  ");
+  f.moveCaret (Field::Motion::Home, false);
+  f.del (true);
+  CHECK (f.utf8 () == " two  ");
+}
+
+void
+charactersNotBytes ()
+{
+  Field f = field ("aé😀b");
+  CHECK (f.text ().size () == 4);
+  f.moveCaret (Field::Motion::Left, false);
+  f.backspace (false);
+  CHECK (f.utf8 () == "aéb");
+  CHECK (f.byteOffset (2) == 3);
+  CHECK (f.charOffset (3) == 2);
+  /* Control characters, like a pasted line break, are dropped. */
+  f.insert ("x\ny");
+  CHECK (f.utf8 () == "aéxyb");
+}
+
+void
+clicksPlaceAndExtend ()
+{
+  Field f = field ("hello world");
+  f.setCaret (3, false);
+  CHECK (f.selection () == span (3, 3));
+  f.setCaret (8, true);
+  CHECK (f.selection () == span (3, 8));
+  f.setCaret (1, true);
+  CHECK (f.selection () == span (1, 3));
+  f.setCaret (100, false);
+  CHECK (f.caret () == 11);
+}
+
+void
+doubleClickSelectsWordOrSpaces ()
+{
+  Field f = field ("one two  three");
+  f.selectWordAt (5);
+  CHECK (f.selection () == span (4, 7));
+  f.selectWordAt (7);
+  CHECK (f.selection () == span (7, 9));
+  f.selectWordAt (14);
+  CHECK (f.selection () == span (9, 14));
+  f.insert ("four");
+  CHECK (f.utf8 () == "one two  four");
+}
+
 }
 
 int
@@ -212,6 +349,16 @@ main ()
     layoutOrderIsRowsThenColumns,
     neighboursStayInRowOrFindNearestRow,
     entryIsTopRowNearestTheMiddle,
+    emptyQueryMatchesEverything,
+    matchesTitleIgnoringCase,
+    matchesApplicationName,
+    typingAndBackspace,
+    selectionIsReplaced,
+    arrowsCollapseSelection,
+    wordMotionAndDeletion,
+    charactersNotBytes,
+    clicksPlaceAndExtend,
+    doubleClickSelectsWordOrSpaces,
   };
   for (auto &test : tests)
     test ();
