@@ -97,6 +97,7 @@ class VistaScreen :
     void relayout (bool animate);
     void finishClose ();
     vista::Item *itemAt (int x, int y);
+    void updateCursor ();
     void setHover (vista::Item *);
     void setHighlight (Window);
     void updateLifts ();
@@ -108,6 +109,8 @@ class VistaScreen :
     void activate (vista::Item &);
 
     CompScreen::GrabHandle grab;
+    /* The cursor the grab shows. */
+    Cursor cursor;
     bool shown;
     bool painting;
     std::vector<vista::Item> items;

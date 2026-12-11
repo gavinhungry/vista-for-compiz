@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include <X11/XKBlib.h>
+#include <X11/cursorfont.h>
 #include <X11/extensions/Xrandr.h>
 
 #include <animation/animation.h>
@@ -50,6 +51,7 @@ VistaScreen::VistaScreen (CompScreen *s) :
   cScreen (CompositeScreen::get (s)),
   gScreen (GLScreen::get (s)),
   grab (0),
+  cursor (0),
   shown (false),
   painting (false),
   backdropStale (false),
@@ -100,7 +102,8 @@ VistaScreen::open ()
   if (grab || screen->otherGrabExist ("vista", NULL))
     return false;
 
-  grab = screen->pushGrab (screen->normalCursor (), "vista");
+  cursor = screen->normalCursor ();
+  grab = screen->pushGrab (cursor, "vista");
   if (!grab)
     return false;
 
@@ -262,6 +265,22 @@ VistaScreen::itemAt (int x, int y)
       return &*it;
   }
   return NULL;
+}
+
+/* A pointing hand over a window or card, wherever it is right now, and an
+ * arrow elsewhere. */
+void
+VistaScreen::updateCursor ()
+{
+  if (!grab)
+    return;
+  Cursor want = itemAt (pointerX, pointerY) ? screen->cursorCache (XC_hand2)
+                                            : screen->normalCursor ();
+  if (want && want != cursor)
+  {
+    cursor = want;
+    screen->updateGrab (grab, cursor);
+  }
 }
 
 void
@@ -565,6 +584,7 @@ VistaScreen::handleEvent (XEvent *event)
         if (event->xmotion.root == screen->root ())
         {
           now = Clock::now ();
+          updateCursor ();
           /* Only once fully open and still. */
           if (openness.done (now) && openness.target () == 1)
           {
@@ -598,6 +618,9 @@ VistaScreen::donePaint ()
   bool moving = !openness.done (now) || !relayoutFade.done (now);
   for (const Item &item : items)
     moving |= !item.lift.done (now);
+
+  /* Windows can move under a pointer that stays still. */
+  updateCursor ();
 
   if (moving)
     cScreen->damageScreen ();
