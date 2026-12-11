@@ -111,6 +111,7 @@ start() {
   spawn xterm2 xterm -geometry 80x40+900+120 -title 'Terminal two'
   spawn xterm3 xterm -geometry 120x20+300+600 -title 'Terminal three'
   spawn xeyes xeyes -geometry 300x200+1500+700
+  spawn xterm4 xterm -iconic -geometry 90x25+600+300 -title 'Minimized terminal'
   echo "running on $display"
 }
 

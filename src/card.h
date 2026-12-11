@@ -1,0 +1,34 @@
+#ifndef VISTA_CARD_H
+#define VISTA_CARD_H
+
+#include <core/window.h>
+#include <opengl/opengl.h>
+
+#include "geometry.h"
+
+namespace vista
+{
+
+/* A minimized window in the overview: a rounded card with the window's
+ * icon and title. */
+class Card
+{
+  public:
+    /* Draws the card for `window` at `width` x `height`, if it isn't
+     * already that size. */
+    void render (CompWindow *window, int width, int height);
+
+    /* Draws it at `rect`. The background grows with the hover lift; the
+     * icon and title stay at `base`, the size they were drawn at, so they
+     * stay sharp. */
+    void draw (const GLMatrix &transform, const RectF &rect, const RectF &base,
+               float opacity) const;
+
+  private:
+    GLTexture::List frame, face;
+    int width = 0, height = 0;
+};
+
+}
+
+#endif

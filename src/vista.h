@@ -1,6 +1,7 @@
 #ifndef VISTA_VISTA_H
 #define VISTA_VISTA_H
 
+#include <memory>
 #include <vector>
 
 #include <core/core.h>
@@ -11,6 +12,7 @@
 
 #include "anim.h"
 #include "backdrop.h"
+#include "card.h"
 #include "layout.h"
 #include "nav.h"
 #include "vista_options.h"
@@ -35,6 +37,8 @@ struct Item
   RectF from, to, prevTo;
   /* Hover effect, 0..1: grown when hovered. */
   Fade lift;
+  /* Shown as a card while minimized. */
+  std::shared_ptr<Card> card;
 };
 
 }
@@ -67,11 +71,13 @@ class VistaScreen :
     /* Opacity of windows outside the overview, on the primary output. */
     float detailOpacity () const { return detail; }
     bool paintingItems () const { return painting; }
-    /* Where an item is drawn this frame. */
+    /* Where an item is drawn this frame, without and with its hover lift. */
+    vista::RectF baseRect (const vista::Item &) const;
     vista::RectF itemRect (const vista::Item &) const;
     const CompRect &primaryRect () const { return primary; }
 
     void windowGone (CompWindow *);
+    void windowRestored (CompWindow *);
 
     CompositeScreen *cScreen;
     GLScreen *gScreen;
@@ -99,6 +105,7 @@ class VistaScreen :
     bool painting;
     std::vector<vista::Item> items;
     CompRect primary;
+    CompRect work;
     vista::Backdrop backdrop;
     bool backdropStale;
     vista::Rect area;

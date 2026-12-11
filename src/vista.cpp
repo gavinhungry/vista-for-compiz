@@ -1,7 +1,11 @@
 #include "vista.h"
 
+#include <cmath>
+
 #include <X11/XKBlib.h>
 #include <X11/extensions/Xrandr.h>
+
+#include <animation/animation.h>
 
 using namespace vista;
 
@@ -25,6 +29,19 @@ const int GAP = 24;
 /* The band at the top kept for the search box: its margins and height. */
 const int SEARCH_MARGIN = 24;
 const int SEARCH_HEIGHT = 40;
+
+/* Size of a minimized window's card when it starts animating in, relative
+ * to its slot. */
+const float CARD_START_SCALE = 0.3f;
+
+/* Where a card animates in from and out to: the bottom centre of the work
+ * area, small. */
+RectF
+cardStart (const CompRect &work, const RectF &slot)
+{
+  float w = slot.width * CARD_START_SCALE, h = slot.height * CARD_START_SCALE;
+  return RectF ((work.x1 () + work.x2 ()) / 2.0f - w / 2, work.y2 () - h, w, h);
+}
 
 }
 
@@ -93,7 +110,7 @@ VistaScreen::open ()
   {
     const CompOutput &output = primaryOutput ();
     primary = output;
-    CompRect work = output.workArea () & output;
+    work = output.workArea () & output;
     area = Rect { work.x1 () + PADDING,
                   work.y1 () + SEARCH_MARGIN + SEARCH_HEIGHT + SEARCH_MARGIN,
                   work.x2 () - PADDING, work.y2 () - PADDING };
@@ -108,9 +125,16 @@ VistaScreen::open ()
       item.id = w->id ();
       item.frame = Rect { r.x1 (), r.y1 (), r.x2 (), r.y2 () };
       item.from = toRectF (r);
+      if (w->minimized ())
+        item.card = std::make_shared<Card> ();
       items.push_back (item);
     }
     relayout (false);
+    for (Item &item : items)
+    {
+      if (item.card)
+        item.from = cardStart (work, item.to);
+    }
     hovered = highlight = None;
     detail = detailFrom = 1;
     openNow = 0;
@@ -166,7 +190,11 @@ VistaScreen::setShown (bool on)
 bool
 VistaScreen::isCandidate (CompWindow *w)
 {
-  if (w->destroyed () || w->overrideRedirect () || !w->isViewable () || w->shaded ())
+  if (w->destroyed () || w->overrideRedirect () || w->shaded ())
+    return false;
+  if (w->minimized () ? !optionGetIncludeMinimized () : !w->isViewable ())
+    return false;
+  if (w->desktop () != screen->currentDesktop () && w->desktop () != 0xffffffff)
     return false;
   if (w->state () & (CompWindowStateSkipTaskbarMask | CompWindowStateSkipPagerMask))
     return false;
@@ -212,10 +240,16 @@ VistaScreen::findItem (Window id)
 }
 
 RectF
-VistaScreen::itemRect (const Item &item) const
+VistaScreen::baseRect (const Item &item) const
 {
   RectF slot = RectF::lerp (item.prevTo, item.to, relayoutFade.current (now));
-  return RectF::lerp (item.from, slot, openNow).grown (HOVER_LIFT * item.lift.current (now));
+  return RectF::lerp (item.from, slot, openNow);
+}
+
+RectF
+VistaScreen::itemRect (const Item &item) const
+{
+  return baseRect (item).grown (HOVER_LIFT * item.lift.current (now));
 }
 
 Item *
@@ -370,8 +404,21 @@ VistaScreen::activate (Item &item)
 {
   CompWindow *w = screen->findWindow (item.id);
   close ();
-  if (w)
-    w->activate ();
+  if (!w)
+    return;
+  if (w->minimized ())
+  {
+    w->unminimize ();
+    /* It eases back from its card's slot, rather than in the animation
+     * plugin's unminimize effect. */
+    if (CompPlugin::find ("animation"))
+    {
+      AnimWindow *aw = AnimWindow::get (w);
+      if (aw && aw->curAnimation ())
+        aw->postAnimationCleanUp ();
+    }
+  }
+  w->activate ();
 }
 
 void
@@ -390,6 +437,19 @@ VistaScreen::windowGone (CompWindow *w)
   items.erase (it);
   if (grab)
     relayout (optionGetAnimations ());
+  cScreen->damageScreen ();
+}
+
+/* A minimized window was restored: it's shown as itself from now on, and
+ * returns from its slot to where it really is. */
+void
+VistaScreen::windowRestored (CompWindow *w)
+{
+  Item *item = findItem (w->id ());
+  if (!item || !item->card)
+    return;
+  item->card.reset ();
+  item->from = toRectF (w->borderRect ());
   cScreen->damageScreen ();
 }
 
@@ -523,6 +583,15 @@ VistaScreen::glPaintOutput (const GLScreenPaintAttrib &attrib,
 
   backdrop.draw (sTransform, primary, openNow);
 
+  for (Item &item : items)
+  {
+    CompWindow *w = item.card ? screen->findWindow (item.id) : NULL;
+    if (!w)
+      continue;
+    item.card->render (w, std::round (item.to.width), std::round (item.to.height));
+    item.card->draw (sTransform, itemRect (item), baseRect (item), openNow);
+  }
+
   painting = true;
   for (CompWindow *w : cScreen->getWindowPaintList ())
   {
@@ -643,6 +712,9 @@ VistaWindow::windowNotify (CompWindowNotify n)
     case CompWindowNotifyMinimize:
     case CompWindowNotifyBeforeDestroy:
       VistaScreen::get (screen)->windowGone (window);
+      break;
+    case CompWindowNotifyUnminimize:
+      VistaScreen::get (screen)->windowRestored (window);
       break;
     default:
       break;

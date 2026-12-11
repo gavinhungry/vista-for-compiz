@@ -8,7 +8,7 @@ find_package (Compiz REQUIRED)
 
 include (CompizPlugin)
 
-compiz_plugin (vista PLUGINDEPS composite opengl PKGDEPS gl)
+compiz_plugin (vista PLUGINDEPS composite opengl animation PKGDEPS gl cairo pangocairo)
 
 enable_testing ()
 add_executable (vista_tests tests/tests.cpp src/layout.cpp src/nav.cpp)
