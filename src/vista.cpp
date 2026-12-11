@@ -788,7 +788,11 @@ VistaWindow::glPaint (const GLWindowPaintAttrib &attrib, const GLMatrix &transfo
     return gWindow->glPaint (attrib, wTransform, region, mask | PAINT_WINDOW_TRANSFORMED_MASK);
   }
 
-  if (window->outputRect ().intersects (vs->primaryRect ()))
+  /* Desktop windows stay: compiz paints no background where they are, so
+   * without them nothing would clear what earlier frames left there, under
+   * the backdrop while it fades. */
+  if (window->outputRect ().intersects (vs->primaryRect ()) &&
+      !(window->type () & CompWindowTypeDesktopMask))
   {
     GLWindowPaintAttrib faded (attrib);
     faded.opacity = faded.opacity * vs->detailOpacity ();

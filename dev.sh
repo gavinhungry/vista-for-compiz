@@ -26,7 +26,8 @@ VISTA_SIZE is. VISTA_WALLPAPER picks the wallpaper image, and
 VISTA_PLUGINS adds compiz plugins before vista, e.g. VISTA_PLUGINS=blur,
 and VISTA_PLUGINS_AFTER after it (wrapping its drawing). VISTA_SETTINGS
 names a GSettings keyfile to start from, with groups like
-[org/compiz/profiles/Default/plugins/blur].
+[org/compiz/profiles/Default/plugins/blur]. VISTA_DESKTOP=1 adds a desktop
+window under everything, as file managers draw the wallpaper with.
 EOF
 }
 
@@ -96,6 +97,26 @@ wallpaper() {
   fi
 }
 
+# A full-screen window of the desktop type, striped so anything left over
+# from earlier frames on top of it stands out.
+desktop_window() {
+  cat > "$run_dir/desktop.py" << 'PY'
+import tkinter as tk
+root = tk.Tk()
+root.attributes('-type', 'desktop')
+w, h = root.winfo_screenwidth(), root.winfo_screenheight()
+root.geometry(f'{w}x{h}+0+0')
+canvas = tk.Canvas(root, width=w, height=h, highlightthickness=0)
+canvas.pack()
+for i, x in enumerate(range(0, w, 80)):
+    canvas.create_rectangle(x, 0, x + 80, h, width=0,
+                            fill=('#2d4f6e', '#38607f')[i % 2])
+root.mainloop()
+PY
+  spawn desktop python3 "$run_dir/desktop.py"
+  sleep 1
+}
+
 start() {
   stop
   build
@@ -120,6 +141,9 @@ start() {
   wait_for grep -q 'Starting plugin: vista' "$run_dir/compiz.log"
   # Set once compiz runs; a wallpaper set before it starts isn't shown.
   wallpaper
+  if [[ -n ${VISTA_DESKTOP:-} ]]; then
+    desktop_window
+  fi
 
   spawn xterm1 xterm -geometry 100x30+40+40 -title 'Terminal one'
   spawn xterm2 xterm -geometry 80x40+900+120 -title 'Terminal two'
