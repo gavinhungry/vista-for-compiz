@@ -22,7 +22,11 @@ Usage: ./dev.sh <command> [args]
   run <command...>    run a command on the test display
 
 The display is :9 unless VISTA_DISPLAY is set, at 1920x1080 unless
-VISTA_SIZE is. VISTA_WALLPAPER picks the wallpaper image.
+VISTA_SIZE is. VISTA_WALLPAPER picks the wallpaper image, and
+VISTA_PLUGINS adds compiz plugins before vista, e.g. VISTA_PLUGINS=blur,
+and VISTA_PLUGINS_AFTER after it (wrapping its drawing). VISTA_SETTINGS
+names a GSettings keyfile to start from, with groups like
+[org/compiz/profiles/Default/plugins/blur].
 EOF
 }
 
@@ -101,10 +105,17 @@ start() {
   export DISPLAY=$display
   wait_for xdpyinfo
 
-  # Compiz still adds the distro's default plugins, ccp among them; the
-  # memory backend keeps ccp from reading or writing the real settings.
-  GSETTINGS_BACKEND=memory COMPIZ_PLUGIN_DIR=$PWD/build \
-    spawn compiz compiz --replace --no-auto-add-ccp composite opengl move place vista
+  # Compiz still adds the distro's default plugins, ccp among them. A fresh
+  # keyfile keeps ccp from reading or writing the real settings.
+  local settings=$PWD/$run_dir/config/glib-2.0/settings
+  rm -rf "$settings"
+  mkdir -p "$settings"
+  if [[ -n ${VISTA_SETTINGS:-} ]]; then
+    cp "$VISTA_SETTINGS" "$settings/keyfile"
+  fi
+  GSETTINGS_BACKEND=keyfile XDG_CONFIG_HOME=$PWD/$run_dir/config COMPIZ_PLUGIN_DIR=$PWD/build \
+    spawn compiz compiz --replace --no-auto-add-ccp composite opengl move place \
+    ${VISTA_PLUGINS:-} vista ${VISTA_PLUGINS_AFTER:-}
   wait_for xprop -root _NET_SUPPORTING_WM_CHECK
   wait_for grep -q 'Starting plugin: vista' "$run_dir/compiz.log"
   # Set once compiz runs; a wallpaper set before it starts isn't shown.
