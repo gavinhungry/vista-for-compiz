@@ -10,6 +10,7 @@ usage() {
 Usage: ./dev.sh <command> [args]
 
   build               configure if needed, then build build/libvista.so
+  test                build, then run the unit tests
   start               stop, build, then start Xvfb, compiz with vista, and
                       a few test windows
   stop                stop everything start started
@@ -117,6 +118,10 @@ start() {
 
 case ${1:-} in
   build) build ;;
+  test)
+    build
+    ctest --test-dir build --output-on-failure
+    ;;
   start) start ;;
   stop) stop ;;
   shot)

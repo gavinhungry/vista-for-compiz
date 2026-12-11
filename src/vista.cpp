@@ -161,7 +161,8 @@ VistaScreen::close ()
   grab = 0;
 
   now = Clock::now ();
-  setHover (NULL);
+  hovered = highlight = None;
+  updateLifts ();
   detailFrom = detail;
   openness.retarget (0, optionGetAnimations (), DURATION, now);
   cScreen->damageScreen ();
