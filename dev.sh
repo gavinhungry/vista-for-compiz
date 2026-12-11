@@ -34,7 +34,7 @@ export LIBGL_ALWAYS_SOFTWARE=1
 
 build() {
   if [[ ! -f build/CMakeCache.txt ]]; then
-    cmake -S . -B build -Wno-dev > /dev/null
+    cmake -S . -B build -Wno-author > /dev/null
   fi
   cmake --build build
 }
