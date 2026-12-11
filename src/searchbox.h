@@ -37,7 +37,7 @@ class SearchBox
       bool focused = false;
       bool caretOn = false;
       Hit hover = Hit::Outside;
-      /* The accent colour, RGB, 0..65535. */
+      /* The accent color, RGB, 0..65535. */
       unsigned short accent[3] = { 0, 0, 0 };
 
       bool operator== (const State &) const;

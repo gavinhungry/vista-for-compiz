@@ -14,8 +14,8 @@ namespace
 typedef std::vector<std::vector<size_t>> Rows;
 
 /* Splits windows into `numRows` rows of roughly equal total width, taking
- * them top to bottom by their current vertical centre, then orders each row
- * left to right by horizontal centre. */
+ * them top to bottom by their current vertical center, then orders each row
+ * left to right by horizontal center. */
 Rows
 fillRows (const std::vector<Rect> &items, size_t numRows)
 {

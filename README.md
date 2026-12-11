@@ -54,7 +54,7 @@ In CompizConfig Settings Manager, under "Vista":
 | Show Minimized Windows | on              | Show minimized windows as cards             |
 | Animations             | on              | Animate opening, closing and hover          |
 | Smooth Window Scaling  | on              | Shrink windows smoothly (see below)         |
-| Accent Colour          | GNOME blue      | The search box's focus ring and selection   |
+| Accent Color          | GNOME blue      | The search box's focus ring and selection   |
 
 With Smooth Window Scaling, each shrunk window is drawn at full size
 offscreen, then scaled down as one picture, so its text and decoration stay

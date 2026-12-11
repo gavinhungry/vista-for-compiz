@@ -29,8 +29,8 @@ struct RectF
   explicit RectF (const Rect &r) :
     x (r.left), y (r.top), width (r.width ()), height (r.height ()) {}
 
-  float centreX () const { return x + width / 2; }
-  float centreY () const { return y + height / 2; }
+  float centerX () const { return x + width / 2; }
+  float centerY () const { return y + height / 2; }
 
   static RectF lerp (const RectF &a, const RectF &b, float t)
   {

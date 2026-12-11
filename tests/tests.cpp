@@ -58,7 +58,7 @@ smallWindowIsNotUpscaled ()
   std::vector<Rect> slots = layout ({ item (10, 10, 400, 300) }, AREA, 32);
   CHECK (slots[0].width () == 400);
   CHECK (slots[0].height () == 300);
-  /* Centred. */
+  /* Centered. */
   CHECK (slots[0].left == (3440 - 400) / 2);
   CHECK (slots[0].top == (1440 - 300) / 2);
 }
@@ -176,19 +176,19 @@ layoutOrderIsRowsThenColumns ()
 }
 
 void
-neighboursStayInRowOrFindNearestRow ()
+neighborsStayInRowOrFindNearestRow ()
 {
   std::vector<RectF> g = grid ();
-  CHECK (neighbour (g, 0, Direction::Right, 24) == 1);
-  CHECK (neighbour (g, 1, Direction::Left, 24) == 0);
-  CHECK (neighbour (g, 0, Direction::Left, 24) == -1);
-  CHECK (neighbour (g, 2, Direction::Right, 24) == -1);
+  CHECK (neighbor (g, 0, Direction::Right, 24) == 1);
+  CHECK (neighbor (g, 1, Direction::Left, 24) == 0);
+  CHECK (neighbor (g, 0, Direction::Left, 24) == -1);
+  CHECK (neighbor (g, 2, Direction::Right, 24) == -1);
   /* Down from the top left goes to the closer of the bottom row. */
-  CHECK (neighbour (g, 0, Direction::Down, 24) == 4);
-  CHECK (neighbour (g, 2, Direction::Down, 24) == 3);
-  CHECK (neighbour (g, 3, Direction::Up, 24) == 2);
-  CHECK (neighbour (g, 0, Direction::Up, 24) == -1);
-  CHECK (neighbour (g, 4, Direction::Down, 24) == -1);
+  CHECK (neighbor (g, 0, Direction::Down, 24) == 4);
+  CHECK (neighbor (g, 2, Direction::Down, 24) == 3);
+  CHECK (neighbor (g, 3, Direction::Up, 24) == 2);
+  CHECK (neighbor (g, 0, Direction::Up, 24) == -1);
+  CHECK (neighbor (g, 4, Direction::Down, 24) == -1);
 }
 
 void
@@ -387,7 +387,7 @@ main ()
     fadeEasesAndRetargets,
     passiveFadeHasIndependentEndpoints,
     layoutOrderIsRowsThenColumns,
-    neighboursStayInRowOrFindNearestRow,
+    neighborsStayInRowOrFindNearestRow,
     entryIsTopRowNearestTheMiddle,
     emptyQueryMatchesEverything,
     matchesTitleIgnoringCase,

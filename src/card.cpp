@@ -85,7 +85,7 @@ Card::render (CompWindow *window, int w, int h)
   cairo_stroke (cr);
   frame = toTexture (surface, w, h);
 
-  /* The icon and title, centred together. */
+  /* The icon and title, centered together. */
   cairo_save (cr);
   cairo_set_operator (cr, CAIRO_OPERATOR_CLEAR);
   cairo_paint (cr);

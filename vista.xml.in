@@ -29,7 +29,7 @@
         </option>
       </group>
       <group>
-        <_short>Behaviour</_short>
+        <_short>Behavior</_short>
         <option name="window_match" type="match">
           <_short>Windows</_short>
           <_long>Limits which windows are shown in the overview. Only normal windows and dialogs that don't belong to another window are shown, and only those on the primary monitor's current workspace.</_long>
@@ -46,8 +46,8 @@
           <default>true</default>
         </option>
         <option name="accent_color" type="color">
-          <_short>Accent Colour</_short>
-          <_long>Colour of the filter box's focus ring and selected text</_long>
+          <_short>Accent Color</_short>
+          <_long>Color of the filter box's focus ring and selected text</_long>
           <default>
             <red>0x3535</red>
             <green>0x8484</green>

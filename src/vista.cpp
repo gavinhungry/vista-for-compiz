@@ -66,7 +66,7 @@ windowNames (CompWindow *w)
   return names;
 }
 
-/* Where a card animates in from and out to: the bottom centre of the work
+/* Where a card animates in from and out to: the bottom center of the work
  * area, small. */
 RectF
 cardStart (const CompRect &work, const RectF &slot)
@@ -505,7 +505,7 @@ indexOf (const std::vector<Item *> &which, Window id)
 
 }
 
-/* From the filter box, Down selects the top-row window nearest the centre.
+/* From the filter box, Down selects the top-row window nearest the center.
  * Within the grid it moves between windows, and Up from the top row
  * returns to the box. */
 void
@@ -525,7 +525,7 @@ VistaScreen::moveHighlight (Direction direction)
   }
   else
   {
-    next = neighbour (s, from, direction, GAP);
+    next = neighbor (s, from, direction, GAP);
     if (next < 0 && direction != Direction::Up)
       return;
   }

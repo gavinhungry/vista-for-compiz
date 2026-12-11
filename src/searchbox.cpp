@@ -61,7 +61,7 @@ setForeground (cairo_t *cr, double alpha)
   cairo_set_source_rgba (cr, FOREGROUND[0], FOREGROUND[1], FOREGROUND[2], alpha);
 }
 
-/* GNOME's edit-find icon: a lens with a handle down to the right, centred
+/* GNOME's edit-find icon: a lens with a handle down to the right, centered
  * at (cx, cy). */
 void
 searchIcon (cairo_t *cr, double cx, double cy)
@@ -200,14 +200,14 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
   }
 
   double foreground = focused ? 1 : DIM;
-  double iconCentre = PADDING + ICON_MARGIN + ICON_SIZE / 2.0;
+  double iconCenter = PADDING + ICON_MARGIN + ICON_SIZE / 2.0;
   setForeground (cr, DIM);
-  searchIcon (cr, iconCentre, h / 2.0);
+  searchIcon (cr, iconCenter, h / 2.0);
   bool clear = !field.empty ();
   if (clear)
   {
     setForeground (cr, hover == Hit::Clear ? 1 : DIM);
-    clearIcon (cr, w - iconCentre, h / 2.0);
+    clearIcon (cr, w - iconCenter, h / 2.0);
   }
 
   /* Subpixel antialiasing needs an opaque background to land on. */
