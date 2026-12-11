@@ -1,0 +1,139 @@
+#!/bin/bash
+
+# Builds the plugin and runs it in compiz on a throwaway Xvfb display, with
+# software OpenGL, so it can be tried without touching the real session.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+usage() {
+  cat << 'EOF'
+Usage: ./dev.sh <command> [args]
+
+  build               configure if needed, then build build/libvista.so
+  start               stop, build, then start Xvfb, compiz with vista, and
+                      a few test windows
+  stop                stop everything start started
+  shot [file]         screenshot the display (default build/run/shot.png)
+  key <keys...>       send keys with xdotool, e.g. key super+shift+o
+  log                 print compiz's log
+  run <command...>    run a command on the test display
+
+The display is :9 unless VISTA_DISPLAY is set, at 1920x1080 unless
+VISTA_SIZE is. VISTA_WALLPAPER picks the wallpaper image.
+EOF
+}
+
+display=${VISTA_DISPLAY:-:9}
+size=${VISTA_SIZE:-1920x1080}
+run_dir=build/run
+
+# Xvfb has no GPU; the NVIDIA EGL vendor crashes it, so force Mesa.
+export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+export __GLX_VENDOR_LIBRARY_NAME=mesa
+export LIBGL_ALWAYS_SOFTWARE=1
+
+build() {
+  if [[ ! -f build/CMakeCache.txt ]]; then
+    cmake -S . -B build -Wno-dev > /dev/null
+  fi
+  cmake --build build
+}
+
+# Starts a command in its own session, so it outlives this script.
+spawn() {
+  local name=$1
+  shift
+  setsid "$@" > "$run_dir/$name.log" 2>&1 < /dev/null &
+  echo $! >> "$run_dir/pids"
+}
+
+any_alive() {
+  local pid
+  for pid; do
+    kill -0 "$pid" 2> /dev/null && return 0
+  done
+  return 1
+}
+
+stop() {
+  [[ -f $run_dir/pids ]] || return 0
+  local pids
+  pids=$(tac "$run_dir/pids")
+  kill $pids 2> /dev/null || true
+  # Wait for them to go, so the display is free for the next start.
+  local tries=50
+  while ((tries--)) && any_alive $pids; do
+    sleep 0.1
+  done
+  kill -9 $pids 2> /dev/null || true
+  rm -f "$run_dir/pids"
+}
+
+wait_for() {
+  local tries=50
+  until "$@" > /dev/null 2>&1; do
+    ((--tries)) || { echo "timed out waiting for: $*" >&2; exit 1; }
+    sleep 0.1
+  done
+}
+
+wallpaper() {
+  local image=${VISTA_WALLPAPER:-}
+  if [[ -z $image ]]; then
+    image=$(find /usr/share/backgrounds -name '*.jpg' -o -name '*.png' 2> /dev/null | sort | head -1)
+  fi
+  if [[ -n $image ]]; then
+    feh --no-fehbg --bg-fill "$image"
+  else
+    xsetroot -solid '#3a5f8a'
+  fi
+}
+
+start() {
+  stop
+  build
+  mkdir -p "$run_dir"
+
+  spawn xvfb Xvfb "$display" -screen 0 "${size}x24" -nolisten tcp
+  export DISPLAY=$display
+  wait_for xdpyinfo
+
+  # Compiz still adds the distro's default plugins, ccp among them; the
+  # memory backend keeps ccp from reading or writing the real settings.
+  GSETTINGS_BACKEND=memory COMPIZ_PLUGIN_DIR=$PWD/build \
+    spawn compiz compiz --replace --no-auto-add-ccp composite opengl move place vista
+  wait_for xprop -root _NET_SUPPORTING_WM_CHECK
+  wait_for grep -q 'Starting plugin: vista' "$run_dir/compiz.log"
+  # Set once compiz runs; a wallpaper set before it starts isn't shown.
+  wallpaper
+
+  spawn xterm1 xterm -geometry 100x30+40+40 -title 'Terminal one'
+  spawn xterm2 xterm -geometry 80x40+900+120 -title 'Terminal two'
+  spawn xterm3 xterm -geometry 120x20+300+600 -title 'Terminal three'
+  spawn xeyes xeyes -geometry 300x200+1500+700
+  echo "running on $display"
+}
+
+case ${1:-} in
+  build) build ;;
+  start) start ;;
+  stop) stop ;;
+  shot)
+    file=${2:-$run_dir/shot.png}
+    DISPLAY=$display import -window root "$file"
+    echo "$file"
+    ;;
+  key)
+    shift
+    DISPLAY=$display xdotool key "$@"
+    ;;
+  log) cat "$run_dir/compiz.log" ;;
+  run)
+    shift
+    DISPLAY=$display "$@"
+    ;;
+  *)
+    usage
+    exit 1
+    ;;
+esac

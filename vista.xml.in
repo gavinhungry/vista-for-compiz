@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<compiz>
+  <plugin name="vista" useBcop="true">
+    <_short>Vista</_short>
+    <_long>GNOME-style activities overview of the windows on the primary monitor</_long>
+    <category>Window Management</category>
+    <deps>
+      <requirement>
+        <plugin>composite</plugin>
+        <plugin>opengl</plugin>
+      </requirement>
+      <relation type="after">
+        <plugin>composite</plugin>
+        <plugin>opengl</plugin>
+        <plugin>decor</plugin>
+      </relation>
+    </deps>
+    <options>
+      <group>
+        <_short>Bindings</_short>
+        <option name="initiate_key" type="key">
+          <_short>Open Overview</_short>
+          <_long>Open or close the overview</_long>
+          <default>&lt;Super&gt;&lt;Shift&gt;o</default>
+        </option>
+        <option name="initiate_edge" type="edge">
+          <_short>Open Overview</_short>
+          <_long>Open or close the overview</_long>
+        </option>
+      </group>
+    </options>
+  </plugin>
+</compiz>
