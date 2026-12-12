@@ -125,7 +125,7 @@ bool
 Offscreen::paint (CompWindow *w, bool stale, const GLMatrix &transform,
                   const CompRect &dest, float opacity, const Behind *behind)
 {
-  if (!program () || !update (w, stale))
+  if (!GL::fboSupported || !program () || !update (w, stale))
     return false;
   draw (w, transform, dest, opacity, behind);
   return true;
@@ -134,16 +134,15 @@ Offscreen::paint (CompWindow *w, bool stale, const GLMatrix &transform,
 bool
 Offscreen::update (CompWindow *w, bool stale)
 {
-  /* Set once something has gone wrong drawing offscreen, for windows to be
-   * drawn directly from then on. */
-  static bool broken = false;
-  if (broken)
-    return false;
-
   CompRect capture = captureRect (w);
+  bool resized = capture.width () != width || capture.height () != height;
+  /* A missing framebuffer at a known size means capture failed. Retry
+   * on resize or when release () clears the size at the end of the session. */
+  if (!resized && (!fbo || !stale))
+    return !!fbo;
   StateSaver state;
 
-  if (!fbo || capture.width () != width || capture.height () != height)
+  if (resized)
   {
     width = capture.width ();
     height = capture.height ();
@@ -159,9 +158,8 @@ Offscreen::update (CompWindow *w, bool stale)
     {
       compLogMessage ("vista", CompLogLevelWarn,
                       "couldn't create a %dx%d window framebuffer; drawing "
-                      "windows directly", width, height);
-      broken = true;
-      release ();
+                      "this window directly", width, height);
+      fbo.reset ();
       return false;
     }
     glBindTexture (GL_TEXTURE_2D, fbo->tex ()->name ());
@@ -170,10 +168,7 @@ Offscreen::update (CompWindow *w, bool stale)
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glBindTexture (GL_TEXTURE_2D, 0);
-    stale = true;
   }
-  if (!stale)
-    return true;
 
   /* Bound through compiz, so plugins that bind framebuffers of their own
    * while the window draws (blur does) put this one back afterwards. */
@@ -209,9 +204,8 @@ Offscreen::update (CompWindow *w, bool stale)
   {
     compLogMessage ("vista", CompLogLevelWarn,
                     "the framebuffer changed while a window was drawn "
-                    "offscreen; drawing windows directly");
-    broken = true;
-    release ();
+                    "offscreen; drawing this window directly");
+    fbo.reset ();
     return false;
   }
   return true;
