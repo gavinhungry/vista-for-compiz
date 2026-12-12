@@ -42,12 +42,6 @@ class Fade
 
     float target () const { return to; }
 
-    /* Seconds since the current easing started. */
-    float elapsed (Clock::time_point now) const
-    {
-      return running ? std::chrono::duration<float> (now - start).count () : duration;
-    }
-
     float length () const { return duration; }
 
     /* Eases to `target` over `full` seconds scaled by the distance left, or
@@ -88,25 +82,13 @@ class Fade
     bool running = false;
 };
 
-/* Opacity of everything that isn't in the overview (panels, docks, dialogs),
- * independent from eased movement: fade out immediately on opening, and
- * back in only during the final 150 ms of closing. Reverses from the
- * displayed alpha `from`. */
+/* Panels, docks and dialogs fade linearly over the whole transition,
+ * starting from their displayed opacity when the animation reverses. */
 inline float
-detailAlpha (float from, bool opening, float elapsed, float duration)
+detailAlpha (float from, const Fade &openness, Clock::time_point now)
 {
-  if (opening)
-  {
-    float fade = std::min (0.070f * from, duration);
-    if (fade <= 0)
-      return 0;
-    return from * (1 - std::clamp (elapsed / fade, 0.0f, 1.0f));
-  }
-  float fade = std::min (0.150f * (1 - from), duration);
-  if (fade <= 0)
-    return 1;
-  float t = std::clamp ((elapsed - (duration - fade)) / fade, 0.0f, 1.0f);
-  return from + (1 - from) * t;
+  float target = 1 - openness.target ();
+  return from + (target - from) * openness.progress (now);
 }
 
 }

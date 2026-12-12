@@ -1070,8 +1070,7 @@ VistaScreen::preparePaint (int ms)
 {
   now = Clock::now ();
   openNow = openness.current (now);
-  detail = detailAlpha (detailFrom, openness.target () > 0.5f,
-                        openness.elapsed (now), openness.length ());
+  detail = detailAlpha (detailFrom, openness, now);
   cScreen->preparePaint (ms);
 }
 

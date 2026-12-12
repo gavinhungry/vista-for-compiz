@@ -143,17 +143,27 @@ fadeEasesAndRetargets ()
 }
 
 void
-passiveFadeHasIndependentEndpoints ()
+panelFadeFollowsTransitionLinearly ()
 {
-  CHECK (detailAlpha (1, true, 0, 0.25f) == 1);
-  CHECK (detailAlpha (1, true, 0.07f, 0.25f) == 0);
-  CHECK (detailAlpha (0, false, 0.09f, 0.25f) == 0);
-  float landing = detailAlpha (0, false, 0.16f, 0.25f);
-  CHECK (std::fabs (landing - 0.4f) < 0.001f);
-  CHECK (detailAlpha (landing, true, 0, 0.01f) == landing);
-  CHECK (detailAlpha (landing, true, 0.01f, 0.01f) == 0);
-  CHECK (detailAlpha (landing, false, 0, 0.01f) == landing);
-  CHECK (detailAlpha (landing, false, 0.01f, 0.01f) == 1);
+  Clock::time_point start = Clock::now ();
+  auto mid = start + std::chrono::milliseconds (125);
+  auto end = start + std::chrono::milliseconds (250);
+  Fade openness (0);
+  openness.retarget (1, true, 0.25f, start);
+  CHECK (detailAlpha (1, openness, mid) == 0.5f);
+  CHECK (detailAlpha (1, openness, end) == 0);
+  openness.retarget (0, true, 0.25f, end);
+  auto reverse = end + std::chrono::milliseconds (125);
+  float alpha = detailAlpha (0, openness, reverse);
+  CHECK (alpha == 0.5f);
+  openness.retarget (1, true, 0.25f, reverse);
+  CHECK (detailAlpha (alpha, openness, reverse) == alpha);
+  /* Halfway through closing, eased openness is 1/8. Reopening takes
+   * 7/8 of 250 ms, even though the panel is still half visible. */
+  auto reopened = reverse + std::chrono::milliseconds (219);
+  CHECK (detailAlpha (alpha, openness, reopened) == 0);
+  openness.retarget (0, false, 0.25f, reopened);
+  CHECK (detailAlpha (0, openness, reopened) == 1);
 }
 
 /* Three on top, two below:
@@ -452,7 +462,7 @@ main ()
     rowOrderFollowsScreenPosition,
     manyWindowsUseSeveralRows,
     fadeEasesAndRetargets,
-    passiveFadeHasIndependentEndpoints,
+    panelFadeFollowsTransitionLinearly,
     layoutOrderIsRowsThenColumns,
     neighborsStayInRowOrFindNearestRow,
     entryIsTopRowNearestTheMiddle,
