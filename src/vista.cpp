@@ -369,7 +369,12 @@ VistaScreen::updateFilter (Item *changedItem)
     relayout (optionGetAnimations ());
     updateLifts ();
   }
-  cScreen->damageScreen ();
+  else if (changedItem && changedItem->card && changedItem->matching)
+  {
+    RectF r = itemRect (*changedItem);
+    cScreen->damageRegion (CompRect (std::floor (r.x), std::floor (r.y),
+                                     std::ceil (r.width) + 1, std::ceil (r.height) + 1));
+  }
 }
 
 float
@@ -471,9 +476,10 @@ VistaScreen::resetBlink ()
   caretOn = true;
   blinkStart = Clock::now ();
   blink.stop ();
-  if (grab)
+  auto [start, end] = field.selection ();
+  if (grab && start == end)
     blink.start ();
-  cScreen->damageScreen ();
+  cScreen->damageRegion (searchBox.rect ());
 }
 
 bool
@@ -484,7 +490,7 @@ VistaScreen::blinkCaret ()
   bool blinking = grab && !highlight && idle < BLINK_TIMEOUT;
   caretOn = blinking ? !caretOn : true;
   if (caretOn != on)
-    cScreen->damageScreen ();
+    cScreen->damageRegion (searchBox.rect ());
   return blinking;
 }
 
@@ -649,7 +655,7 @@ VistaScreen::editKey (KeySym sym, bool ctrl, bool shift)
     default:
       return false;
   }
-  cScreen->damageScreen ();
+  /* The key handler resets the blink and repaints the box. */
   return true;
 }
 
@@ -998,7 +1004,7 @@ VistaScreen::handleEvent (XEvent *event)
           if (hover != searchHover)
           {
             searchHover = hover;
-            cScreen->damageScreen ();
+            cScreen->damageRegion (searchBox.rect ());
           }
           updateCursor ();
           /* Only once fully open and still. */
