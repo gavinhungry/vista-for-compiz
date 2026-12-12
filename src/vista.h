@@ -107,7 +107,7 @@ class VistaScreen :
     /* The output the overview covers: the RandR primary, or the first. */
     const CompOutput &primaryOutput () const;
     bool isCandidate (CompWindow *);
-    void addItem (vista::Item &&);
+    void addWindow (CompWindow *);
     void setShown (bool);
     void placeSearch ();
     void fontChanged ();

@@ -221,29 +221,15 @@ VistaScreen::open ()
     work = output.workArea () & output;
     placeSearch ();
 
-    for (CompWindow *w : screen->windows ())
-    {
-      if (!isCandidate (w))
-        continue;
-      CompRect r = w->borderRect ();
-      Item item;
-      item.id = w->id ();
-      item.frame = Rect { r.x1 (), r.y1 (), r.x2 (), r.y2 () };
-      item.from = toRectF (r);
-      item.names = windowNames (w);
-      if (w->minimized ())
-        item.card = std::make_shared<Card> ();
-      addItem (std::move (item));
-    }
     field.clear ();
     query.clear ();
     typing.reset ();
-    relayout (false);
-    for (Item &item : items)
+    for (CompWindow *w : screen->windows ())
     {
-      if (item.card)
-        item.from = cardStart (work, item.to);
+      if (isCandidate (w))
+        addWindow (w);
     }
+    relayout (false);
     hovered = highlight = None;
     detail = detailFrom = 1;
     openNow = 0;
@@ -251,8 +237,16 @@ VistaScreen::open ()
     backdropStale = true;
     setShown (true);
   }
-  else if (grid.slots.empty ())
+  else
+  {
+    /* Maps and resizes during close don't update the grid. */
+    for (CompWindow *w : screen->windows ())
+    {
+      if (!findItem (w->id ()) && isCandidate (w))
+        addWindow (w);
+    }
     relayout (optionGetAnimations ());
+  }
 
   pressed = None;
   pressedBox = SearchBox::Hit::Outside;
@@ -395,6 +389,8 @@ VistaScreen::relayout (bool animate)
     if (!item.matching)
       continue;
     item.to = RectF (grid.slots[i++]);
+    if (item.card)
+      item.from = cardStart (work, item.to);
     if (!animate)
       item.prevTo = item.to;
   }
@@ -451,8 +447,18 @@ VistaScreen::itemOpacity (const Item &item) const
 }
 
 void
-VistaScreen::addItem (Item &&item)
+VistaScreen::addWindow (CompWindow *w)
 {
+  CompRect r = w->borderRect ();
+  Item item;
+  item.id = w->id ();
+  item.frame = Rect { r.x1 (), r.y1 (), r.x2 (), r.y2 () };
+  item.from = item.to = item.prevTo = toRectF (r);
+  item.names = windowNames (w);
+  item.matching = item.names.matches (query);
+  item.shown = Fade (item.matching ? 1 : 0);
+  if (w->minimized ())
+    item.card = std::make_shared<Card> ();
   itemIndex.emplace (item.id, items.size ());
   items.push_back (std::move (item));
 }
@@ -845,8 +851,6 @@ VistaScreen::windowGone (CompWindow *w)
     setHighlight (None);
   if (grab)
     relayout (optionGetAnimations ());
-  else
-    grid = {};  /* Rebuild on reopening if a window disappeared during close. */
   cScreen->damageScreen ();
 }
 
@@ -905,15 +909,7 @@ VistaScreen::windowMapped (CompWindow *w)
   if (!isCandidate (w))
     return;
   now = Clock::now ();
-  CompRect r = w->borderRect ();
-  Item item;
-  item.id = w->id ();
-  item.frame = Rect { r.x1 (), r.y1 (), r.x2 (), r.y2 () };
-  item.from = item.to = item.prevTo = toRectF (r);
-  item.names = windowNames (w);
-  item.matching = item.names.matches (query);
-  item.shown = Fade (item.matching ? 1 : 0);
-  addItem (std::move (item));
+  addWindow (w);
   relayout (optionGetAnimations ());
   cScreen->damageScreen ();
 }
