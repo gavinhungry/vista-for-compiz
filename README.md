@@ -38,9 +38,14 @@ Usage
 | Esc                              | Clear the filter, then close     |
 | Right-click or background        | Close the overview               |
 
-The search box has focus whenever no window is picked, and the usual editing
-keys work in it. Typing with a window picked goes back to the box; `/` goes
-back without typing.
+The search box starts focused. Hovering a window zooms it without taking
+focus from the box. Arrow keys and Tab navigate from the zoomed window;
+Enter activates it. Left and Right move the caret instead when the focused
+box contains text.
+
+After keyboard navigation, moving the mouse takes over. Moving into empty
+space clears the zoom without refocusing the box. Click the box, type,
+press `/`, or navigate up past the top of the grid to focus it again.
 
 Configuration
 -------------

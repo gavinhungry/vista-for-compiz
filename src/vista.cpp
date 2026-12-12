@@ -106,7 +106,6 @@ VistaScreen::VistaScreen (CompScreen *s) :
   detail (1),
   detailFrom (1),
   openNow (0),
-  hovered (None),
   highlight (None),
   pressed (None),
   pressedButton (0)
@@ -267,7 +266,8 @@ VistaScreen::close ()
   releaseGrab ();
 
   now = Clock::now ();
-  hovered = highlight = None;
+  highlight = None;
+  focus = Focus::Filter;
   typing.reset ();
   blink.stop ();
   caretOn = true;
@@ -406,8 +406,6 @@ VistaScreen::updateFilter (Item *changedItem)
     item.matching = match;
     item.shown.retarget (match ? 1 : 0, optionGetAnimations (), RELAYOUT, now);
     changed = true;
-    if (!match && hovered == item.id)
-      hovered = None;
   };
   if (changedItem)
     update (*changedItem);
@@ -422,7 +420,7 @@ VistaScreen::updateFilter (Item *changedItem)
     relayout (optionGetAnimations ());
     Item *selected = findItem (highlight);
     if (selected && !selected->matching)
-      setHighlight (None);
+      setHighlight (None, focus == Focus::Keyboard ? Focus::Filter : focus);
     else
       updateLifts ();
   }
@@ -518,21 +516,23 @@ VistaScreen::updateCursor ()
 void
 VistaScreen::setHover (Item *item)
 {
-  Window id = item ? item->id : None;
-  if (id == hovered)
-    return;
-  hovered = id;
-  updateLifts ();
+  /* After keyboard navigation, blank space clears the zoom without
+   * sending the caret back to the filter. */
+  setHighlight (item ? item->id : None, focus == Focus::Filter ? Focus::Filter : Focus::Mouse);
 }
 
 void
-VistaScreen::setHighlight (Window id)
+VistaScreen::setHighlight (Window id, Focus next)
 {
-  if (id == highlight)
+  if (id == highlight && focus == next)
     return;
+  bool wasEditing = focus == Focus::Filter;
+  focus = next;
   highlight = id;
-  if (!highlight)
+  if (!wasEditing && focus == Focus::Filter)
     resetBlink ();
+  else if (wasEditing && focus != Focus::Filter)
+    blink.stop ();
   updateLifts ();
 }
 
@@ -544,7 +544,7 @@ VistaScreen::resetBlink ()
   blinkStart = Clock::now ();
   blink.stop ();
   auto [start, end] = field.selection ();
-  if (grab && start == end)
+  if (grab && focus == Focus::Filter && start == end)
     blink.start ();
   cScreen->damageRegion (searchBox.rect ());
 }
@@ -554,7 +554,7 @@ VistaScreen::blinkCaret ()
 {
   float idle = std::chrono::duration<float> (Clock::now () - blinkStart).count ();
   bool on = caretOn;
-  bool blinking = grab && !highlight && idle < BLINK_TIMEOUT;
+  bool blinking = grab && focus == Focus::Filter && idle < BLINK_TIMEOUT;
   caretOn = blinking ? !caretOn : true;
   if (caretOn != on)
     cScreen->damageRegion (searchBox.rect ());
@@ -567,7 +567,7 @@ VistaScreen::blinkCaret ()
 void
 VistaScreen::pressBox (const XButtonEvent &event, SearchBox::Hit hit)
 {
-  setHighlight (None);
+  setHighlight (None, Focus::Filter);
   typing.reset ();
   if (hit != SearchBox::Hit::Text)
     return;
@@ -590,20 +590,16 @@ VistaScreen::pressBox (const XButtonEvent &event, SearchBox::Hit hit)
     field.setCaret (pos, event.state & ShiftMask);
     dragging = true;
     hoverActive = false;
-    setHover (NULL);
   }
   resetBlink ();
 }
 
-/* Lifts one window and lowers the rest: the keyboard selection if there is
- * one (it follows the mouse while it's over a window anyway), otherwise the
- * hovered window. */
+/* The lifted window is also where the next navigation key starts. */
 void
 VistaScreen::updateLifts ()
 {
-  Window lifted = highlight ? highlight : hovered;
   for (Item &it : items)
-    it.lift.retarget (it.id == lifted ? 1 : 0, optionGetAnimations (), HOVER_FADE, now);
+    it.lift.retarget (it.id == highlight ? 1 : 0, optionGetAnimations (), HOVER_FADE, now);
   cScreen->damageScreen ();
 }
 
@@ -632,6 +628,8 @@ VistaScreen::moveHighlight (Direction direction)
   int next;
   if (from < 0)
   {
+    if (direction == Direction::Up)
+      setHighlight (None, Focus::Filter);
     if (direction != Direction::Down)
       return;
     next = entryPoint (grid, (area.left + area.right) / 2.0f);
@@ -642,13 +640,16 @@ VistaScreen::moveHighlight (Direction direction)
   {
     next = neighbor (grid, from, direction);
     if (next < 0 && direction != Direction::Up)
-      return;
+      next = from;
   }
-  setHighlight (next < 0 ? None : gridWindows[next]);
+  if (next < 0)
+    setHighlight (None, Focus::Filter);
+  else
+    setHighlight (gridWindows[next], Focus::Keyboard);
 }
 
 /* Tab and Shift+Tab: the next or previous window in layout order, wrapping;
- * from the filter box, the first or last. */
+ * with no highlight, the first or last. */
 void
 VistaScreen::cycleHighlight (bool backwards)
 {
@@ -662,7 +663,7 @@ VistaScreen::cycleHighlight (bool backwards)
     next = backwards ? order.back () : order.front ();
   else
     next = order[((pos - order.begin ()) + (backwards ? n - 1 : 1)) % n];
-  setHighlight (gridWindows[next]);
+  setHighlight (gridWindows[next], Focus::Keyboard);
 }
 
 /* Keys for the filter box while it has focus: moving the caret, and
@@ -672,14 +673,6 @@ VistaScreen::editKey (KeySym sym, bool ctrl, bool shift)
 {
   switch (sym)
   {
-    case XK_Left:
-    case XK_KP_Left:
-      field.moveCaret (ctrl ? Field::Motion::WordLeft : Field::Motion::Left, shift);
-      break;
-    case XK_Right:
-    case XK_KP_Right:
-      field.moveCaret (ctrl ? Field::Motion::WordRight : Field::Motion::Right, shift);
-      break;
     case XK_Home:
     case XK_KP_Home:
       field.moveCaret (Field::Motion::Home, shift);
@@ -720,8 +713,7 @@ VistaScreen::handleKey (XKeyEvent &event)
     sym = typed;
   bool ctrl = event.state & ControlMask;
   bool shift = event.state & ShiftMask;
-  /* With no window selected, the filter box has focus. */
-  bool editing = !highlight;
+  bool editing = focus == Focus::Filter;
 
   switch (sym)
   {
@@ -742,13 +734,31 @@ VistaScreen::handleKey (XKeyEvent &event)
     case XK_KP_Enter:
     {
       typing.reset ();
-      if (Item *item = editing ? NULL : findItem (highlight))
+      if (Item *item = findItem (highlight))
         activate (*item);
       else
         cycleHighlight (false);
       return true;
     }
 
+    case XK_Left:
+    case XK_KP_Left:
+    case XK_Right:
+    case XK_KP_Right:
+    {
+      bool left = sym == XK_Left || sym == XK_KP_Left;
+      if (editing && !field.empty ())
+      {
+        typing.reset ();
+        if (left)
+          field.moveCaret (ctrl ? Field::Motion::WordLeft : Field::Motion::Left, shift);
+        else
+          field.moveCaret (ctrl ? Field::Motion::WordRight : Field::Motion::Right, shift);
+      }
+      else
+        moveHighlight (left ? Direction::Left : Direction::Right);
+      return true;
+    }
     case XK_Up:
     case XK_KP_Up:
       moveHighlight (Direction::Up);
@@ -769,20 +779,6 @@ VistaScreen::handleKey (XKeyEvent &event)
     typing.reset ();
     return true;
   }
-  if (!editing)
-  {
-    switch (sym)
-    {
-      case XK_Left:
-      case XK_KP_Left:
-        moveHighlight (Direction::Left);
-        return true;
-      case XK_Right:
-      case XK_KP_Right:
-        moveHighlight (Direction::Right);
-        return true;
-    }
-  }
 
   /* Shortcuts aren't typing: the overview's own binding, for one, needs to
    * reach compiz. */
@@ -794,11 +790,10 @@ VistaScreen::handleKey (XKeyEvent &event)
   if (result.text.empty ())
     return true;
 
-  /* Typing with a window selected returns to the box; `/` only does
-   * that. */
+  /* Typing outside the filter returns to it; `/` only does that. */
   if (!editing)
   {
-    setHighlight (None);
+    setHighlight (None, Focus::Filter);
     if (result.text == "/")
       return true;
   }
@@ -838,15 +833,13 @@ VistaScreen::windowGone (CompWindow *w)
     return;
 
   now = Clock::now ();
-  if (hovered == w->id ())
-    hovered = None;
   size_t pos = it->second;
   itemIndex.erase (it);
   items.erase (items.begin () + pos);
   for (size_t i = pos; i < items.size (); i++)
     itemIndex[items[i].id] = i;
   if (highlight == w->id ())
-    setHighlight (None);
+    setHighlight (None, focus == Focus::Keyboard ? Focus::Filter : focus);
   if (grab)
     relayout (optionGetAnimations ());
   cScreen->damageScreen ();
@@ -955,9 +948,11 @@ VistaScreen::handleEvent (XEvent *event)
           {
             /* Keyboard input takes over until the pointer moves again. */
             hoverActive = false;
-            setHover (NULL);
-            if (!highlight)
+            if (focus == Focus::Filter)
+            {
+              setHighlight (None, Focus::Filter);
               resetBlink ();
+            }
             return;
           }
         }
@@ -1090,11 +1085,7 @@ VistaScreen::handleEvent (XEvent *event)
           if (!dragging && openness.done (now) && openness.target () == 1)
           {
             hoverActive = true;
-            Item *item = itemAt (event->xmotion.x_root, event->xmotion.y_root);
-            setHover (item);
-            /* Follow the mouse until it leaves the previews. */
-            if (highlight)
-              setHighlight (hovered);
+            setHover (itemAt (event->xmotion.x_root, event->xmotion.y_root));
           }
         }
         break;
@@ -1135,7 +1126,8 @@ VistaScreen::layoutOutput (const CompOutput &output)
       addWindow (w);
   }
   relayout (false);
-  hovered = highlight = None;
+  highlight = None;
+  focus = Focus::Filter;
   hoverActive = false;
   searchHover = SearchBox::Hit::Outside;
 }
@@ -1280,7 +1272,7 @@ VistaScreen::paintOverview (const GLMatrix &sTransform, const CompRect &clip)
   /* Over the windows, which can pass under it while they move. */
   if (clip.intersects (searchBox.paintBounds ()))
   {
-    searchBox.update (field, !highlight, caretOn, searchHover,
+    searchBox.update (field, focus == Focus::Filter, caretOn, searchHover,
                       optionGetUseFilterAccentColor (), optionGetAccentColor ());
     searchBox.draw (sTransform, openNow);
   }

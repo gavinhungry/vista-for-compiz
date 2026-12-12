@@ -118,8 +118,9 @@ class VistaScreen :
     void paintOverview (const GLMatrix &, const CompRect &clip);
     vista::Item *itemAt (int x, int y);
     void updateCursor ();
+    enum class Focus { Filter, Keyboard, Mouse };
     void setHover (vista::Item *);
-    void setHighlight (Window);
+    void setHighlight (Window, Focus);
     void updateLifts ();
     void updateFilter (vista::Item *changedItem = NULL);
     void moveHighlight (vista::Direction);
@@ -178,8 +179,8 @@ class VistaScreen :
      * the keyboard. */
     CompPoint lastCursor;
     bool hoverActive = false;
-    /* The window under the mouse, and the one selected with the keyboard. */
-    Window hovered;
+    /* Hover can highlight a window while the filter still has focus. */
+    Focus focus = Focus::Filter;
     Window highlight;
     Window pressed;
     /* How long to expect a confirmation dialog after each close request. */
