@@ -109,14 +109,23 @@ place (const std::vector<Rect> &items, const Rows &rows, double scale,
   return slots;
 }
 
+struct Fit
+{
+  Rows rows;
+  double scale = -1;
+};
+
+/* Keep the familiar arrangement unless regrouping buys at least 2%
+ * in preview size. Extra space above native size doesn't count. */
+bool
+better (const Fit &candidate, const Fit &current)
+{
+  return std::min (candidate.scale, 1.0) > std::min (current.scale, 1.0) * 1.02;
 }
 
-std::vector<Rect>
-layout (const std::vector<Rect> &items, const Rect &area, int gap)
+Fit
+fitRows (const std::vector<Rect> &items, const Rect &area, int gap)
 {
-  if (items.empty () || area.width () <= 0 || area.height () <= 0)
-    return std::vector<Rect> ();
-
   std::vector<size_t> order (items.size ());
   std::iota (order.begin (), order.end (), 0);
   std::stable_sort (order.begin (), order.end (), [&] (size_t a, size_t b) {
@@ -126,27 +135,85 @@ layout (const std::vector<Rect> &items, const Rect &area, int gap)
   for (const Rect &it : items)
     totalWidth += it.width ();
 
-  double bestScale = -1;
-  Rows best;
-  for (size_t numRows = 1; numRows <= items.size (); numRows++)
-  {
-    Rows rows = fillRows (items, order, numRows, totalWidth);
-    double scale = fitScale (items, rows, area, gap);
-    /* Strictly better only, so ties keep the smaller row count. */
-    if (best.empty () || scale > bestScale + 1e-9)
+  auto fit = [&] {
+    Fit best;
+    for (size_t n = 1; n <= items.size (); n++)
     {
-      bestScale = scale;
-      best = std::move (rows);
+      Rows rows = fillRows (items, order, n, totalWidth);
+      double scale = fitScale (items, rows, area, gap);
+      if (scale > best.scale + 1e-9)
+        best = Fit { std::move (rows), scale };
+    }
+    return best;
+  };
+  Fit best = fit ();
+  if (best.scale >= 1 || items.size () < 3)
+    return best;
+
+  /* A tall window between two shorter ones can split a useful pair.
+   * Try grouping by height, then put the rows back in screen order. */
+  std::stable_sort (order.begin (), order.end (), [&] (size_t a, size_t b) {
+    return items[a].height () > items[b].height ();
+  });
+  Fit grouped = fit ();
+  if (!better (grouped, best))
+    return best;
+  auto center = [&] (const std::vector<size_t> &row) {
+    double sum = 0;
+    for (size_t i : row)
+      sum += items[i].top + items[i].bottom;
+    return sum / row.size ();
+  };
+  std::stable_sort (grouped.rows.begin (), grouped.rows.end (),
+                    [&] (const auto &a, const auto &b) { return center (a) < center (b); });
+  return grouped;
+}
+
+Rect
+transpose (const Rect &r)
+{
+  return Rect { r.top, r.left, r.bottom, r.right };
+}
+
+}
+
+Layout
+layout (const std::vector<Rect> &items, const Rect &area, int gap)
+{
+  if (items.empty () || area.width () <= 0 || area.height () <= 0)
+    return {};
+
+  Fit best = fitRows (items, area, gap);
+  std::vector<Rect> turned;
+  bool columns = false;
+  if (best.scale < 1 && items.size () >= 3)
+  {
+    turned.reserve (items.size ());
+    for (const Rect &r : items)
+      turned.push_back (transpose (r));
+    Fit other = fitRows (turned, transpose (area), gap);
+    if (better (other, best))
+    {
+      best = std::move (other);
+      columns = true;
     }
   }
+  const auto &frames = columns ? turned : items;
   /* Horizontal order only matters for placement, not for fitting. */
-  for (std::vector<size_t> &row : best)
+  for (std::vector<size_t> &row : best.rows)
   {
     std::stable_sort (row.begin (), row.end (), [&] (size_t a, size_t b) {
-      return items[a].left + items[a].right < items[b].left + items[b].right;
+      return frames[a].left + frames[a].right < frames[b].left + frames[b].right;
     });
   }
-  return place (items, best, std::min (bestScale, 1.0), area, gap);
+  auto slots = place (frames, best.rows, std::min (best.scale, 1.0),
+                      columns ? transpose (area) : area, gap);
+  if (columns)
+  {
+    for (Rect &r : slots)
+      r = transpose (r);
+  }
+  return { std::move (slots), std::move (best.rows), columns };
 }
 
 }

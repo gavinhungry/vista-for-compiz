@@ -3,13 +3,10 @@
 
 #include <vector>
 
-#include "geometry.h"
+#include "layout.h"
 
 namespace vista
 {
-
-/* Moving the keyboard selection between slots in the grid. Slots in a row
- * share a center line, give or take `gap` / 2. */
 
 enum class Direction
 {
@@ -19,17 +16,15 @@ enum class Direction
   Down,
 };
 
-/* Slots in layout order: rows top to bottom, each left to right. */
-std::vector<int> layoutOrder (const std::vector<RectF> &slots, float gap);
+/* Traverse each row left to right, or each column top to bottom. */
+std::vector<int> layoutOrder (const Layout &grid);
 
-/* The nearest slot from `from` in `direction`, or -1. Left and Right stay
- * within the row; Up and Down go to the nearest row, then the horizontally
- * closest slot in it. */
-int neighbor (const std::vector<RectF> &slots, int from, Direction direction, float gap);
+/* Follow the current line or cross to the best-aligned slot on the next
+ * line. Returns -1 at the edge of the grid. */
+int neighbor (const Layout &grid, int from, Direction direction);
 
-/* Where the keyboard enters the grid: the top-row slot nearest `middle`,
- * the center of the area, or -1 if there are none. Ties go to the left. */
-int entryPoint (const std::vector<RectF> &slots, float gap, float middle);
+/* The topmost choices are the first row, or the head of each column. */
+int entryPoint (const Layout &grid, float middle);
 
 }
 

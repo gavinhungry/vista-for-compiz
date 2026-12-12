@@ -121,8 +121,6 @@ class VistaScreen :
     void setHighlight (Window);
     void updateLifts ();
     void updateFilter (vista::Item *changedItem = NULL);
-    /* The slots of the items matching the filter, and those items. */
-    std::vector<vista::RectF> slots (std::vector<vista::Item *> &which);
     void moveHighlight (vista::Direction);
     void cycleHighlight (bool backwards);
     void resetBlink ();
@@ -140,6 +138,8 @@ class VistaScreen :
     bool painting;
     std::vector<vista::Item> items;
     std::unordered_map<Window, size_t> itemIndex;
+    vista::Layout grid;
+    std::vector<Window> gridWindows;
     CompRect primary;
     CompRect work;
     vista::Backdrop backdrop;

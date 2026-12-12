@@ -2,93 +2,82 @@
 
 #include <cmath>
 #include <limits>
+#include <tuple>
 
 namespace vista
 {
 
 std::vector<int>
-layoutOrder (const std::vector<RectF> &slots, float gap)
+layoutOrder (const Layout &grid)
 {
   std::vector<int> order;
-  for (int i = 0; i < (int) slots.size (); i++)
-    order.push_back (i);
-  float sameRow = gap / 2;
-  std::stable_sort (order.begin (), order.end (), [&] (int a, int b) {
-    float ca = slots[a].centerY (), cb = slots[b].centerY ();
-    if (std::fabs (ca - cb) < sameRow)
-      return slots[a].x < slots[b].x;
-    return ca < cb;
-  });
+  order.reserve (grid.slots.size ());
+  for (const auto &line : grid.lines)
+    order.insert (order.end (), line.begin (), line.end ());
   return order;
 }
 
 int
-neighbor (const std::vector<RectF> &slots, int from, Direction direction, float gap)
+neighbor (const Layout &grid, int from, Direction direction)
 {
-  float fx = slots[from].centerX (), fy = slots[from].centerY ();
-  float sameRow = gap / 2;
-  int best = -1;
-
-  if (direction == Direction::Left || direction == Direction::Right)
+  bool horizontal = direction == Direction::Left || direction == Direction::Right;
+  int step = direction == Direction::Left || direction == Direction::Up ? -1 : 1;
+  for (int i = 0; i < (int) grid.lines.size (); i++)
   {
-    float sign = direction == Direction::Right ? 1 : -1;
-    float bestDistance = std::numeric_limits<float>::infinity ();
-    for (int i = 0; i < (int) slots.size (); i++)
+    const auto &line = grid.lines[i];
+    auto pos = std::find (line.begin (), line.end (), (size_t) from);
+    if (pos == line.end ())
+      continue;
+    if (horizontal != grid.columns)
     {
-      float dx = (slots[i].centerX () - fx) * sign;
-      float dy = slots[i].centerY () - fy;
-      if (i != from && std::fabs (dy) < sameRow && dx > 0 && dx < bestDistance)
-      {
-        best = i;
-        bestDistance = dx;
-      }
+      int next = (pos - line.begin ()) + step;
+      return next < 0 || next >= (int) line.size () ? -1 : (int) line[next];
     }
-    return best;
-  }
 
-  float sign = direction == Direction::Down ? 1 : -1;
-  float nearestRow = std::numeric_limits<float>::infinity ();
-  for (int i = 0; i < (int) slots.size (); i++)
-  {
-    float dy = (slots[i].centerY () - fy) * sign;
-    if (i != from && dy >= sameRow)
-      nearestRow = std::min (nearestRow, dy);
+    if (i + step < 0 || i + step >= (int) grid.lines.size ())
+      return -1;
+    /* Across lines, favor overlap, then the nearest facing edge and
+     * closest center. Visual order breaks ties to the left or above. */
+    const Rect &a = grid.slots[from];
+    auto rank = [&] (size_t index) {
+      const Rect &b = grid.slots[index];
+      int lo = horizontal ? b.top : b.left;
+      int hi = horizontal ? b.bottom : b.right;
+      int start = horizontal ? a.top : a.left;
+      int end = horizontal ? a.bottom : a.right;
+      int distance = horizontal ? (step > 0 ? b.left - a.right : a.left - b.right)
+                                : (step > 0 ? b.top - a.bottom : a.top - b.bottom);
+      return std::make_tuple (hi <= start || lo >= end, distance,
+                              std::abs (lo + hi - start - end));
+    };
+    const auto &adjacent = grid.lines[i + step];
+    return *std::min_element (adjacent.begin (), adjacent.end (),
+                              [&] (size_t x, size_t y) { return rank (x) < rank (y); });
   }
-  float bestDistance = std::numeric_limits<float>::infinity ();
-  for (int i = 0; i < (int) slots.size (); i++)
-  {
-    float dy = (slots[i].centerY () - fy) * sign;
-    float dx = std::fabs (slots[i].centerX () - fx);
-    if (i != from && dy >= sameRow && dy - nearestRow < sameRow && dx < bestDistance)
-    {
-      best = i;
-      bestDistance = dx;
-    }
-  }
-  return best;
+  return -1;
 }
 
 int
-entryPoint (const std::vector<RectF> &slots, float gap, float middle)
+entryPoint (const Layout &grid, float middle)
 {
-  std::vector<int> order = layoutOrder (slots, gap);
-  if (order.empty ())
-    return -1;
-
-  float top = slots[order[0]].centerY ();
   int best = -1;
   float bestDistance = std::numeric_limits<float>::infinity ();
-  /* Layout order lists the top row first, left to right. */
-  for (int i : order)
+  for (const auto &line : grid.lines)
   {
-    if (std::fabs (slots[i].centerY () - top) >= gap / 2)
-      break;
-    float d = std::fabs (slots[i].centerX () - middle);
-    if (d < bestDistance)
+    for (size_t i : line)
     {
-      best = i;
-      bestDistance = d;
+      const Rect &r = grid.slots[i];
+      float d = std::fabs ((r.left + r.right) / 2.0f - middle);
+      if (d < bestDistance)
+      {
+        best = i;
+        bestDistance = d;
+      }
+      if (grid.columns)
+        break;
     }
+    if (!grid.columns)
+      break;
   }
   return best;
 }

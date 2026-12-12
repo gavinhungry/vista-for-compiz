@@ -244,6 +244,8 @@ VistaScreen::open ()
     backdropStale = true;
     setShown (true);
   }
+  else if (grid.slots.empty ())
+    relayout (optionGetAnimations ());
 
   pressed = None;
   pressedBox = SearchBox::Hit::Outside;
@@ -313,6 +315,8 @@ VistaScreen::finishClose ()
 {
   items.clear ();
   itemIndex.clear ();
+  grid = {};
+  gridWindows.clear ();
   setShown (false);
   cScreen->damageScreen ();
 }
@@ -357,15 +361,24 @@ void
 VistaScreen::relayout (bool animate)
 {
   std::vector<Rect> frames;
+  gridWindows.clear ();
   for (const Item &item : items)
   {
     if (item.matching)
+    {
       frames.push_back (item.frame);
+      gridWindows.push_back (item.id);
+    }
   }
-  std::vector<Rect> slots = layout (frames, area, GAP);
+  grid = layout (frames, area, GAP);
   /* If the search box and margins leave no grid, keep the real frames. */
-  if (slots.empty ())
-    slots = std::move (frames);
+  if (grid.slots.empty () && !frames.empty ())
+  {
+    grid.slots = std::move (frames);
+    grid.lines.emplace_back ();
+    for (size_t i = 0; i < grid.slots.size (); i++)
+      grid.lines.back ().push_back (i);
+  }
 
   float t = relayoutFade.current (now);
   size_t i = 0;
@@ -374,7 +387,7 @@ VistaScreen::relayout (bool animate)
     item.prevTo = item.to = RectF::lerp (item.prevTo, item.to, t);
     if (!item.matching)
       continue;
-    item.to = RectF (slots[i++]);
+    item.to = RectF (grid.slots[i++]);
     if (!animate)
       item.prevTo = item.to;
   }
@@ -580,30 +593,15 @@ VistaScreen::updateLifts ()
   cScreen->damageScreen ();
 }
 
-std::vector<RectF>
-VistaScreen::slots (std::vector<Item *> &which)
-{
-  std::vector<RectF> result;
-  which.clear ();
-  for (Item &item : items)
-  {
-    if (!item.matching)
-      continue;
-    result.push_back (item.to);
-    which.push_back (&item);
-  }
-  return result;
-}
-
 namespace
 {
 
 int
-indexOf (const std::vector<Item *> &which, Window id)
+indexOf (const std::vector<Window> &which, Window id)
 {
   for (size_t i = 0; i < which.size (); i++)
   {
-    if (which[i]->id == id)
+    if (which[i] == id)
       return i;
   }
   return -1;
@@ -611,31 +609,28 @@ indexOf (const std::vector<Item *> &which, Window id)
 
 }
 
-/* From the filter box, Down selects the top-row window nearest the center.
- * Within the grid it moves between windows, and Up from the top row
- * returns to the box. */
+/* Down enters the grid near its center. Up from the top of a column
+ * or the first row returns to the filter box. */
 void
 VistaScreen::moveHighlight (Direction direction)
 {
-  std::vector<Item *> which;
-  std::vector<RectF> s = slots (which);
-  int from = indexOf (which, highlight);
+  int from = indexOf (gridWindows, highlight);
   int next;
   if (from < 0)
   {
     if (direction != Direction::Down)
       return;
-    next = entryPoint (s, GAP, (area.left + area.right) / 2.0f);
+    next = entryPoint (grid, (area.left + area.right) / 2.0f);
     if (next < 0)
       return;
   }
   else
   {
-    next = neighbor (s, from, direction, GAP);
+    next = neighbor (grid, from, direction);
     if (next < 0 && direction != Direction::Up)
       return;
   }
-  setHighlight (next < 0 ? None : which[next]->id);
+  setHighlight (next < 0 ? None : gridWindows[next]);
 }
 
 /* Tab and Shift+Tab: the next or previous window in layout order, wrapping;
@@ -643,18 +638,17 @@ VistaScreen::moveHighlight (Direction direction)
 void
 VistaScreen::cycleHighlight (bool backwards)
 {
-  std::vector<Item *> which;
-  std::vector<int> order = layoutOrder (slots (which), GAP);
+  std::vector<int> order = layoutOrder (grid);
   if (order.empty ())
     return;
   int n = order.size ();
-  auto pos = std::find (order.begin (), order.end (), indexOf (which, highlight));
+  auto pos = std::find (order.begin (), order.end (), indexOf (gridWindows, highlight));
   int next;
   if (pos == order.end ())
     next = backwards ? order.back () : order.front ();
   else
     next = order[((pos - order.begin ()) + (backwards ? n - 1 : 1)) % n];
-  setHighlight (which[next]->id);
+  setHighlight (gridWindows[next]);
 }
 
 /* Keys for the filter box while it has focus: moving the caret, and
@@ -729,12 +723,10 @@ VistaScreen::handleKey (XKeyEvent &event)
     case XK_KP_Enter:
     {
       typing.reset ();
-      std::vector<Item *> which;
-      std::vector<int> order = layoutOrder (slots (which), GAP);
       if (Item *item = editing ? NULL : findItem (highlight))
         activate (*item);
-      else if (!order.empty ())
-        setHighlight (which[order.front ()]->id);
+      else
+        cycleHighlight (false);
       return true;
     }
 
@@ -839,6 +831,8 @@ VistaScreen::windowGone (CompWindow *w)
     itemIndex[items[i].id] = i;
   if (grab)
     relayout (optionGetAnimations ());
+  else
+    grid = {};  /* Rebuild on reopening if a window disappeared during close. */
   cScreen->damageScreen ();
 }
 

@@ -49,13 +49,13 @@ overlaps (const Rect &a, const Rect &b)
 void
 layoutEmpty ()
 {
-  CHECK (layout ({}, AREA, 32).empty ());
+  CHECK (layout ({}, AREA, 32).slots.empty ());
 }
 
 void
 smallWindowIsNotUpscaled ()
 {
-  std::vector<Rect> slots = layout ({ item (10, 10, 400, 300) }, AREA, 32);
+  std::vector<Rect> slots = layout ({ item (10, 10, 400, 300) }, AREA, 32).slots;
   CHECK (slots[0].width () == 400);
   CHECK (slots[0].height () == 300);
   /* Centered. */
@@ -70,7 +70,7 @@ slotsFitAndDoNotOverlap ()
     item (8, 8, 1711, 1376),   item (2584, 8, 848, 1376), item (1727, 8, 849, 1376),
     item (429, 116, 1595, 1140), item (100, 100, 800, 600), item (900, 700, 1200, 700),
   };
-  std::vector<Rect> slots = layout (items, AREA, 32);
+  std::vector<Rect> slots = layout (items, AREA, 32).slots;
   CHECK (slots.size () == items.size ());
   for (size_t i = 0; i < slots.size (); i++)
   {
@@ -86,7 +86,7 @@ void
 aspectRatioIsKept ()
 {
   std::vector<Rect> items { item (0, 0, 1600, 900), item (1600, 0, 900, 1200) };
-  std::vector<Rect> slots = layout (items, AREA, 32);
+  std::vector<Rect> slots = layout (items, AREA, 32).slots;
   for (size_t i = 0; i < items.size (); i++)
   {
     double want = (double) items[i].width () / items[i].height ();
@@ -100,7 +100,7 @@ rowOrderFollowsScreenPosition ()
 {
   /* Side by side on screen: should stay left-to-right in one row. */
   std::vector<Rect> items { item (1700, 0, 1700, 1400), item (0, 0, 1700, 1400) };
-  std::vector<Rect> slots = layout (items, AREA, 32);
+  std::vector<Rect> slots = layout (items, AREA, 32).slots;
   CHECK (slots[0].top == slots[1].top);
   CHECK (slots[1].left < slots[0].left);
 }
@@ -112,7 +112,7 @@ manyWindowsUseSeveralRows ()
   for (int i = 0; i < 9; i++)
     items.push_back (item (i * 50, i * 50, 1600, 1000));
   std::set<int> tops;
-  for (const Rect &s : layout (items, AREA, 32))
+  for (const Rect &s : layout (items, AREA, 32).slots)
     tops.insert (s.top);
   CHECK (tops.size () > 1);
 }
@@ -159,44 +159,100 @@ passiveFadeHasIndependentEndpoints ()
 /* Three on top, two below:
  *   0 1 2
  *    3 4   */
-std::vector<RectF>
+Layout
 grid ()
 {
   return {
-    RectF (0, 0, 100, 100), RectF (150, 10, 100, 80), RectF (300, 0, 100, 100),
-    RectF (300 - 50, 200, 100, 100), RectF (50, 200, 100, 100),
+    { item (0, 0, 100, 100), item (150, 10, 100, 80), item (300, 0, 100, 100),
+      item (250, 200, 100, 100), item (50, 200, 100, 100) },
+    { { 0, 1, 2 }, { 4, 3 } },
   };
 }
 
 void
 layoutOrderIsRowsThenColumns ()
 {
-  std::vector<int> order = layoutOrder (grid (), 24);
+  std::vector<int> order = layoutOrder (grid ());
   CHECK ((order == std::vector<int> { 0, 1, 2, 4, 3 }));
 }
 
 void
 neighborsStayInRowOrFindNearestRow ()
 {
-  std::vector<RectF> g = grid ();
-  CHECK (neighbor (g, 0, Direction::Right, 24) == 1);
-  CHECK (neighbor (g, 1, Direction::Left, 24) == 0);
-  CHECK (neighbor (g, 0, Direction::Left, 24) == -1);
-  CHECK (neighbor (g, 2, Direction::Right, 24) == -1);
+  Layout g = grid ();
+  CHECK (neighbor (g, 0, Direction::Right) == 1);
+  CHECK (neighbor (g, 1, Direction::Left) == 0);
+  CHECK (neighbor (g, 0, Direction::Left) == -1);
+  CHECK (neighbor (g, 2, Direction::Right) == -1);
   /* Down from the top left goes to the closer of the bottom row. */
-  CHECK (neighbor (g, 0, Direction::Down, 24) == 4);
-  CHECK (neighbor (g, 2, Direction::Down, 24) == 3);
-  CHECK (neighbor (g, 3, Direction::Up, 24) == 2);
-  CHECK (neighbor (g, 0, Direction::Up, 24) == -1);
-  CHECK (neighbor (g, 4, Direction::Down, 24) == -1);
+  CHECK (neighbor (g, 0, Direction::Down) == 4);
+  CHECK (neighbor (g, 2, Direction::Down) == 3);
+  CHECK (neighbor (g, 3, Direction::Up) == 2);
+  CHECK (neighbor (g, 0, Direction::Up) == -1);
+  CHECK (neighbor (g, 4, Direction::Down) == -1);
 }
 
 void
 entryIsTopRowNearestTheMiddle ()
 {
-  CHECK (entryPoint (grid (), 24, 200) == 1);
-  CHECK (entryPoint (grid (), 24, 0) == 0);
-  CHECK (entryPoint ({}, 24, 0) == -1);
+  CHECK (entryPoint (grid (), 200) == 1);
+  CHECK (entryPoint (grid (), 0) == 0);
+  CHECK (entryPoint ({}, 0) == -1);
+}
+
+void
+ultrawideStack ()
+{
+  /* Even when the large window starts between the other two. */
+  Layout g = layout ({ item (1800, 720, 1100, 640), item (0, 0, 2400, 1350),
+                       item (400, 0, 1100, 640) }, Rect { 48, 72, 3392, 1392 }, 24);
+  CHECK (g.columns);
+  CHECK ((layoutOrder (g) == std::vector<int> { 1, 2, 0 }));
+  const auto &s = g.slots;
+  CHECK (s[1].width () > 2270 && s[0].width () > 1040);
+  CHECK (s[1].right + 24 <= s[2].left);
+  CHECK (s[2].bottom + 24 <= s[0].top && s[2].left == s[0].left);
+  CHECK (entryPoint (g, 1720) == 1);
+  CHECK (neighbor (g, 1, Direction::Right) == 2);
+  CHECK (neighbor (g, 2, Direction::Down) == 0);
+  CHECK (neighbor (g, 0, Direction::Up) == 2);
+  CHECK (neighbor (g, 2, Direction::Left) == 1);
+  CHECK (neighbor (g, 0, Direction::Left) == 1);
+  CHECK (neighbor (g, 1, Direction::Down) == -1);
+  CHECK (neighbor (g, 2, Direction::Up) == -1);
+}
+
+void
+stackOnLeft ()
+{
+  Layout g = layout ({ item (1100, 0, 2400, 1350), item (0, 690, 1100, 640),
+                       item (0, 0, 1100, 640) }, Rect { 0, 0, 3344, 1320 }, 24);
+  CHECK (g.columns);
+  CHECK ((layoutOrder (g) == std::vector<int> { 2, 1, 0 }));
+  CHECK (entryPoint (g, 200) == 2);
+  CHECK (neighbor (g, 1, Direction::Right) == 0);
+  CHECK (neighbor (g, 0, Direction::Left) == 2);
+  CHECK (neighbor (g, 0, Direction::Up) == -1);
+}
+
+void
+keepRowsForMarginalGain ()
+{
+  /* One row fits at 99%. Stacking could recover only the last 1%. */
+  Layout g = layout ({ item (0, 0, 2400, 1350), item (2300, 0, 500, 600),
+                       item (2300, 640, 500, 600) }, Rect { 0, 0, 3414, 1380 }, 24);
+  CHECK (!g.columns && g.lines.size () == 1);
+}
+
+void
+portraitRows ()
+{
+  Layout g = layout ({ item (0, 0, 1350, 2400), item (720, 1800, 640, 1100),
+                       item (0, 400, 640, 1100) }, Rect { 0, 0, 1320, 3344 }, 24);
+  CHECK (!g.columns);
+  CHECK ((layoutOrder (g) == std::vector<int> { 0, 2, 1 }));
+  CHECK (g.slots[0].height () > 2270);
+  CHECK (g.slots[2].right + 24 <= g.slots[1].left);
 }
 
 void
@@ -400,6 +456,10 @@ main ()
     layoutOrderIsRowsThenColumns,
     neighborsStayInRowOrFindNearestRow,
     entryIsTopRowNearestTheMiddle,
+    ultrawideStack,
+    stackOnLeft,
+    keepRowsForMarginalGain,
+    portraitRows,
     emptyQueryMatchesEverything,
     matchesTitleIgnoringCase,
     matchesApplicationName,
