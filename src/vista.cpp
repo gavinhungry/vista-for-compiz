@@ -1092,9 +1092,9 @@ VistaScreen::handleEvent (XEvent *event)
             hoverActive = true;
             Item *item = itemAt (event->xmotion.x_root, event->xmotion.y_root);
             setHover (item);
-            /* Once a window is selected, the selection follows the mouse. */
-            if (highlight && item)
-              setHighlight (item->id);
+            /* Follow the mouse until it leaves the previews. */
+            if (highlight)
+              setHighlight (hovered);
           }
         }
         break;
