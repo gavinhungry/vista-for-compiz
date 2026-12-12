@@ -959,6 +959,10 @@ VistaScreen::handleEvent (XEvent *event)
       case ButtonPress:
         if (event->xbutton.root == screen->root ())
         {
+          /* A wheel event or second button must not steal the release
+           * that ends a text selection. */
+          if (dragging)
+            return;
           now = Clock::now ();
           pressedButton = event->xbutton.button;
           pressedBox = searchBox.hit (event->xbutton.x_root, event->xbutton.y_root, field);
