@@ -770,6 +770,23 @@ VistaScreen::windowGone (CompWindow *w)
   cScreen->damageScreen ();
 }
 
+/* Keep the slot and filter state through minimize, hide and unmap. */
+void
+VistaScreen::windowMinimized (CompWindow *w)
+{
+  if (!optionGetIncludeMinimized ())
+  {
+    windowGone (w);
+    return;
+  }
+  Item *item = findItem (w->id ());
+  if (!item || item->card)
+    return;
+  item->card = std::make_shared<Card> ();
+  item->from = cardStart (work, item->to);
+  cScreen->damageScreen ();
+}
+
 /* A minimized window was restored: it's shown as itself from now on, and
  * returns from its slot to where it really is. */
 void
@@ -779,8 +796,8 @@ VistaScreen::windowRestored (CompWindow *w)
   if (!item || !item->card)
     return;
   item->card.reset ();
-  item->from = toRectF (w->borderRect ());
-  cScreen->damageScreen ();
+  CompRect r = w->borderRect ();
+  windowMoved (w, item->frame.width () != r.width () || item->frame.height () != r.height ());
 }
 
 /* A window appeared. If it belongs to one asked to close (a "save
@@ -1152,7 +1169,7 @@ VistaWindow::glPaint (const GLWindowPaintAttrib &attrib, const GLMatrix &transfo
   if (item)
   {
     /* Drawn by VistaScreen::glPaintOutput, above everything else. */
-    if (!vs->paintingItems ())
+    if (!vs->paintingItems () || item->card)
       return gWindow->glPaint (attrib, transform, region, mask | PAINT_WINDOW_NO_CORE_INSTANCE_MASK);
 
     GLWindowPaintAttrib faded (attrib);
@@ -1219,7 +1236,16 @@ VistaWindow::windowNotify (CompWindowNotify n)
   {
     case CompWindowNotifyUnmap:
     case CompWindowNotifyHide:
+      if (!window->minimized ())
+      {
+        VistaScreen::get (screen)->windowGone (window);
+        break;
+      }
+      [[fallthrough]];
     case CompWindowNotifyMinimize:
+      offscreen.release ();
+      VistaScreen::get (screen)->windowMinimized (window);
+      break;
     case CompWindowNotifyBeforeDestroy:
       VistaScreen::get (screen)->windowGone (window);
       break;

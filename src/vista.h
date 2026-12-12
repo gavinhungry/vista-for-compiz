@@ -94,6 +94,7 @@ class VistaScreen :
     const vista::Offscreen::Behind *behind () const;
 
     void windowGone (CompWindow *);
+    void windowMinimized (CompWindow *);
     void windowRestored (CompWindow *);
     void windowMapped (CompWindow *);
     void windowMoved (CompWindow *, bool resized);
