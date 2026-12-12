@@ -208,10 +208,19 @@ layout (const std::vector<Rect> &items, const Rect &area, int gap)
   }
   auto slots = place (frames, best.rows, std::min (best.scale, 1.0),
                       columns ? transpose (area) : area, gap);
-  if (columns)
+  for (Rect &r : slots)
   {
-    for (Rect &r : slots)
+    if (columns)
       r = transpose (r);
+    if (r.width () > 0 && r.height () > 0)
+      continue;
+    /* Give up spacing before letting a preview round down to nothing. */
+    if (gap > 0)
+      return layout (items, area, gap / 2);
+    r.left = std::min (r.left, area.right - 1);
+    r.top = std::min (r.top, area.bottom - 1);
+    r.right = std::max (r.right, r.left + 1);
+    r.bottom = std::max (r.bottom, r.top + 1);
   }
   return { std::move (slots), std::move (best.rows), columns };
 }

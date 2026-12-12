@@ -83,6 +83,24 @@ slotsFitAndDoNotOverlap ()
 }
 
 void
+crowdedGridKeepsVisibleSlots ()
+{
+  std::vector<Rect> items (40, item (0, 0, 800, 600));
+  Rect area { 10, 20, 106, 92 };
+  Layout g = layout (items, area, 24);
+  CHECK (g.slots.size () == items.size ());
+  for (size_t i = 0; i < g.slots.size (); i++)
+  {
+    const Rect &r = g.slots[i];
+    CHECK (r.width () > 0 && r.height () > 0);
+    CHECK (r.left >= area.left && r.right <= area.right);
+    CHECK (r.top >= area.top && r.bottom <= area.bottom);
+    for (size_t j = 0; j < i; j++)
+      CHECK (!overlaps (r, g.slots[j]));
+  }
+}
+
+void
 aspectRatioIsKept ()
 {
   std::vector<Rect> items { item (0, 0, 1600, 900), item (1600, 0, 900, 1200) };
@@ -458,6 +476,7 @@ main ()
     layoutEmpty,
     smallWindowIsNotUpscaled,
     slotsFitAndDoNotOverlap,
+    crowdedGridKeepsVisibleSlots,
     aspectRatioIsKept,
     rowOrderFollowsScreenPosition,
     manyWindowsUseSeveralRows,
