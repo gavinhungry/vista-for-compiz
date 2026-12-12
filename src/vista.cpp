@@ -248,6 +248,8 @@ VistaScreen::open ()
   pressed = None;
   pressedBox = SearchBox::Hit::Outside;
   dragging = false;
+  lastCursor = CompPoint (pointerX, pointerY);
+  hoverActive = false;
   searchHover = SearchBox::Hit::Outside;
   resetBlink ();
   closing.clear ();
@@ -1034,6 +1036,10 @@ VistaScreen::handleEvent (XEvent *event)
       case MotionNotify:
         if (event->xmotion.root == screen->root ())
         {
+          CompPoint pos (event->xmotion.x_root, event->xmotion.y_root);
+          if (pos == lastCursor)
+            break;
+          lastCursor = pos;
           now = Clock::now ();
           if (dragging)
           {
@@ -1050,6 +1056,7 @@ VistaScreen::handleEvent (XEvent *event)
           /* Only once fully open and still. */
           if (openness.done (now) && openness.target () == 1)
           {
+            hoverActive = true;
             Item *item = itemAt (event->xmotion.x_root, event->xmotion.y_root);
             setHover (item);
             /* Once a window is selected, the selection follows the mouse. */
@@ -1081,9 +1088,9 @@ VistaScreen::donePaint ()
   for (const Item &item : items)
     moving |= !item.lift.done (now) || !item.shown.done (now);
 
-  /* Windows can move under a pointer that stays still. */
+  /* Follow relayouts under a stationary pointer only after a real move. */
   updateCursor ();
-  if (grab && openness.done (now) && relayoutFade.done (now))
+  if (grab && hoverActive && relayoutFade.done (now))
     setHover (itemAt (pointerX, pointerY));
 
   if (moving)

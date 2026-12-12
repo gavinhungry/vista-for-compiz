@@ -171,6 +171,9 @@ class VistaScreen :
     float detailFrom;
     float openNow;
 
+    /* Hover starts on the first real pointer move after opening. */
+    CompPoint lastCursor;
+    bool hoverActive = false;
     /* The window under the mouse, and the one selected with the keyboard. */
     Window hovered;
     Window highlight;
