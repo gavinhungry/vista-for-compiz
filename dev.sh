@@ -130,9 +130,16 @@ start() {
   build
   mkdir -p "$run_dir"
 
-  spawn xvfb Xvfb "$display" -screen 0 "${size}x24" -nolisten tcp
+  # xdpyinfo alone can succeed against an existing server if Xvfb failed.
+  # Wait for our server to report its display before starting compiz.
+  local ready=$run_dir/display
+  spawn xvfb Xvfb "$display" -displayfd 3 -screen 0 "${size}x24" -nolisten tcp 3> "$ready"
+  if ! wait_for grep -Fxq "${display#:}" "$ready"; then
+    cat "$run_dir/xvfb.log" >&2
+    stop
+    return 1
+  fi
   export DISPLAY=$display
-  wait_for xdpyinfo
 
   # Compiz still adds the distro's default plugins, ccp among them. A fresh
   # keyfile keeps ccp from reading or writing the real settings.
