@@ -1,9 +1,10 @@
 vista for Compiz
 ================
 
-GNOME-style Activities Overview for Compiz, after vista for Windows. Press a
-hotkey and every window on the primary monitor's current workspace slides into
-a zoomed-out grid over a blurred copy of your wallpaper.
+GNOME-style Activities Overview for Compiz, after
+[vista for Windows](https://github.com/gavinhungry/vista). Press a hotkey and
+every window on the primary monitor's current workspace slides into a zoomed-out
+grid over a blurred copy of your wallpaper.
 
 Features
 --------
