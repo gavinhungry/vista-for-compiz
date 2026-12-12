@@ -17,6 +17,22 @@ if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   target_compile_options (vista PRIVATE -fno-gnu-unique)
 endif ()
 
+# CCSM's icon for the plugin, found by name through the icon theme: beside
+# the stock plugins' for a system-wide install, or the user's own icons for
+# a local one (Compiz's default).
+if (COMPIZ_PLUGIN_INSTALL_TYPE STREQUAL "local")
+  if (DEFINED ENV{XDG_DATA_HOME})
+    set (ICON_DATADIR $ENV{XDG_DATA_HOME})
+  else ()
+    set (ICON_DATADIR $ENV{HOME}/.local/share)
+  endif ()
+  set (ICON_DIR ${ICON_DATADIR}/icons/hicolor/scalable/apps)
+else ()
+  get_filename_component (ICON_DATADIR ${PLUGIN_XMLDIR} DIRECTORY)
+  set (ICON_DIR ${ICON_DATADIR}/ccsm/icons/hicolor/scalable/apps)
+endif ()
+install (FILES icons/plugin-vista.svg DESTINATION ${ICON_DIR})
+
 enable_testing ()
 find_package (PkgConfig REQUIRED)
 pkg_check_modules (TEST_DEPS REQUIRED IMPORTED_TARGET glib-2.0 xkbcommon)
