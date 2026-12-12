@@ -17,9 +17,9 @@ namespace vista
 class SearchBox
 {
   public:
-    static const int WIDTH = 360;
+    static constexpr int WIDTH = 360;
     /* Its height, unless the text needs more. */
-    static const int HEIGHT = 36;
+    static constexpr int HEIGHT = 36;
 
     /* Which part of the box is at a point. */
     enum class Hit
