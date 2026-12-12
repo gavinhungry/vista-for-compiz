@@ -415,8 +415,6 @@ VistaScreen::updateFilter (Item *changedItem)
     changed = true;
     if (!match && hovered == item.id)
       hovered = None;
-    if (!match && highlight == item.id)
-      highlight = None;
   };
   if (changedItem)
     update (*changedItem);
@@ -429,7 +427,11 @@ VistaScreen::updateFilter (Item *changedItem)
   if (changed)
   {
     relayout (optionGetAnimations ());
-    updateLifts ();
+    Item *selected = findItem (highlight);
+    if (selected && !selected->matching)
+      setHighlight (None);
+    else
+      updateLifts ();
   }
   else if (changedItem && changedItem->card && changedItem->matching)
   {
@@ -834,13 +836,13 @@ VistaScreen::windowGone (CompWindow *w)
   now = Clock::now ();
   if (hovered == w->id ())
     hovered = None;
-  if (highlight == w->id ())
-    highlight = None;
   size_t pos = it->second;
   itemIndex.erase (it);
   items.erase (items.begin () + pos);
   for (size_t i = pos; i < items.size (); i++)
     itemIndex[items[i].id] = i;
+  if (highlight == w->id ())
+    setHighlight (None);
   if (grab)
     relayout (optionGetAnimations ());
   else
