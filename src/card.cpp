@@ -3,6 +3,7 @@
 #include "glstate.h"
 
 #include <cmath>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -39,10 +40,19 @@ windowTitle (Window id)
   unsigned char *data = NULL;
   Atom name = XInternAtom (dpy, "_NET_WM_NAME", False);
   Atom utf8 = XInternAtom (dpy, "UTF8_STRING", False);
-  if (XGetWindowProperty (dpy, id, name, 0, 1024, False, utf8, &type, &format,
+  /* The length is in 32-bit units. Read the whole title so a fixed byte
+   * cutoff can't split a character or hide a match near the end. */
+  if (XGetWindowProperty (dpy, id, name, 0, std::numeric_limits<int>::max () / 4,
+                          False, utf8, &type, &format,
                           &n, &after, &data) == Success && data)
   {
-    std::string title (reinterpret_cast<char *> (data), n);
+    std::string title;
+    if (type == utf8 && format == 8 && n)
+    {
+      gchar *valid = g_utf8_make_valid (reinterpret_cast<char *> (data), n);
+      title = valid;
+      g_free (valid);
+    }
     XFree (data);
     if (!title.empty ())
       return title;
