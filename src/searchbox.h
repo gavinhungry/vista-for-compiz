@@ -18,6 +18,7 @@ class SearchBox
 {
   public:
     static const int WIDTH = 360;
+    /* Its height, unless the text needs more. */
     static const int HEIGHT = 36;
 
     /* Which part of the box is at a point. */
@@ -43,6 +44,13 @@ class SearchBox
       bool operator== (const State &) const;
     };
 
+    /* The text's font: a Pango family, optionally with a style, and the
+     * size in pixels. */
+    void setFont (const std::string &family, double size);
+    /* The height the box needs for its font: HEIGHT, or more for larger
+     * text, keeping the same space above and below it. */
+    int height () const;
+
     /* Puts the box at `rect`, in screen coordinates. */
     void place (const CompRect &rect);
     const CompRect &rect () const { return box; }
@@ -63,6 +71,8 @@ class SearchBox
     int textRight (bool clear) const;
 
     CompRect box;
+    std::string family = "Sans";
+    double fontSize = 12;
     State shown;
     bool drawn = false;
     /* How far the text is scrolled left to keep the caret in view. */

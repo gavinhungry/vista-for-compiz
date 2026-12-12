@@ -54,6 +54,8 @@ In CompizConfig Settings Manager, under "Vista":
 | Animations             | on              | Animate opening, closing and hover          |
 | Windows                | `any`           | A window match to further limit the windows |
 | Smooth Window Scaling  | on              | Shrink windows smoothly (see below)         |
+| Filter Font            | `Sans`          | The search box's font, Medium unless styled |
+| Filter Font Size       | 12              | Its text size in pixels (8–20)              |
 | Accent Color           | GNOME blue      | The search box's focus ring and selection   |
 
 With Smooth Window Scaling, each shrunk window is drawn at full size

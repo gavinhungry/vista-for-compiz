@@ -18,7 +18,8 @@ namespace
 const int ICON_SIZE = 13;
 const int TEXT_GAP = 8;
 const int PADDING = 14;
-const double FONT_SIZE = 12;
+/* Space above and below a line of text in the box, at least. */
+const int TEXT_PADDING = 9;
 /* The space between the clear button's round highlight on hover and the
  * pill's edge, all the way round its end. */
 const double CLEAR_HIGHLIGHT_GAP = 5;
@@ -40,13 +41,17 @@ const double BORDER[3] = { 48 / 255.0, 48 / 255.0, 52 / 255.0 };
 const double DIM = 0.7;
 const double FOREGROUND[3] = { 250 / 255.0, 250 / 255.0, 251 / 255.0 };
 
+/* Medium weight, unless `family` gives a style that says otherwise. */
 PangoLayout *
-makeLayout (cairo_t *cr, const std::string &text)
+makeLayout (cairo_t *cr, const std::string &text, const std::string &family, double size)
 {
   PangoLayout *layout = pango_cairo_create_layout (cr);
-  PangoFontDescription *font = pango_font_description_from_string ("Sans");
-  pango_font_description_set_weight (font, PANGO_WEIGHT_MEDIUM);
-  pango_font_description_set_absolute_size (font, FONT_SIZE * PANGO_SCALE);
+  PangoFontDescription *font = pango_font_description_from_string (family.c_str ());
+  if (!(pango_font_description_get_set_fields (font) & PANGO_FONT_MASK_FAMILY))
+    pango_font_description_set_family (font, "Sans");
+  if (!(pango_font_description_get_set_fields (font) & PANGO_FONT_MASK_WEIGHT))
+    pango_font_description_set_weight (font, PANGO_WEIGHT_MEDIUM);
+  pango_font_description_set_absolute_size (font, size * PANGO_SCALE);
   pango_layout_set_font_description (layout, font);
   pango_font_description_free (font);
   pango_layout_set_single_paragraph_mode (layout, TRUE);
@@ -113,6 +118,32 @@ SearchBox::State::operator== (const State &o) const
 }
 
 void
+SearchBox::setFont (const std::string &f, double size)
+{
+  if (f == family && size == fontSize)
+    return;
+  family = f;
+  fontSize = size;
+  drawn = false;
+}
+
+int
+SearchBox::height () const
+{
+  cairo_surface_t *surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, 1, 1);
+  cairo_t *cr = cairo_create (surface);
+  PangoLayout *layout = makeLayout (cr, PLACEHOLDER, family, fontSize);
+  PangoRectangle logical;
+  pango_layout_get_pixel_extents (layout, NULL, &logical);
+  g_object_unref (layout);
+  cairo_destroy (cr);
+  cairo_surface_destroy (surface);
+  /* Even, so the icons' centers stay on pixel corners. */
+  int needed = logical.height + 2 * TEXT_PADDING;
+  return std::max (HEIGHT, needed + needed % 2);
+}
+
+void
 SearchBox::place (const CompRect &rect)
 {
   if (rect == box)
@@ -152,7 +183,7 @@ SearchBox::positionAt (const Field &field, int x) const
   cairo_surface_t *surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, 1, 1);
   cairo_t *cr = cairo_create (surface);
   std::string text = field.utf8 ();
-  PangoLayout *layout = makeLayout (cr, text);
+  PangoLayout *layout = makeLayout (cr, text, family, fontSize);
   double local = x - box.x1 () - textLeft () + scroll;
   int index, trailing;
   pango_layout_xy_to_index (layout, std::round (local * PANGO_SCALE), 0, &index, &trailing);
@@ -241,7 +272,7 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
   cairo_font_options_destroy (options);
 
   int left = textLeft (), right = textRight (clear);
-  PangoLayout *layout = makeLayout (cr, clear ? state.text : PLACEHOLDER);
+  PangoLayout *layout = makeLayout (cr, clear ? state.text : PLACEHOLDER, family, fontSize);
   PangoRectangle logical;
   pango_layout_get_pixel_extents (layout, NULL, &logical);
   double top = std::round ((h - logical.height) / 2.0);

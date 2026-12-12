@@ -50,6 +50,19 @@
           <_long>Draw each shrunk window at full size first, then scale it down as one picture, so its text and decoration stay smooth. Turn off if windows don't show in the overview.</_long>
           <default>true</default>
         </option>
+        <option name="filter_font" type="string">
+          <_short>Filter Font</_short>
+          <_long>The filter box's font, as a family such as "Cantarell", optionally with a style such as "Bold". Medium weight unless the style gives one.</_long>
+          <default>Sans</default>
+        </option>
+        <option name="filter_font_size" type="float">
+          <_short>Filter Font Size</_short>
+          <_long>Size of the filter box's text, in pixels. The box grows to fit larger text.</_long>
+          <default>12</default>
+          <min>8</min>
+          <max>20</max>
+          <precision>0.5</precision>
+        </option>
         <option name="accent_color" type="color">
           <_short>Accent Color</_short>
           <_long>Color of the filter box's focus ring and selected text</_long>

@@ -106,6 +106,8 @@ class VistaScreen :
     const CompOutput &primaryOutput () const;
     bool isCandidate (CompWindow *);
     void setShown (bool);
+    void placeSearch ();
+    void fontChanged ();
     void relayout (bool animate);
     void finishClose ();
     vista::Item *itemAt (int x, int y);

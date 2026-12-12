@@ -107,6 +107,10 @@ VistaScreen::VistaScreen (CompScreen *s) :
   optionSetInitiateKeyInitiate (initiate);
   optionSetInitiateEdgeInitiate (initiate);
 
+  auto font = [this] (CompOption *, Options) { fontChanged (); };
+  optionSetFilterFontNotify (font);
+  optionSetFilterFontSizeNotify (font);
+
   blink.setTimes (BLINK_MS, BLINK_MS);
   blink.setCallback ([this] { return blinkCaret (); });
 
@@ -150,13 +154,7 @@ VistaScreen::open ()
     const CompOutput &output = primaryOutput ();
     primary = output;
     work = output.workArea () & output;
-    int searchWidth = std::max (std::min (SearchBox::WIDTH, work.width () - 2 * PADDING), 1);
-    searchBox.place (CompRect (work.x1 () + (work.width () - searchWidth) / 2,
-                               work.y1 () + SEARCH_TOP, searchWidth,
-                               SearchBox::HEIGHT));
-    area = Rect { work.x1 () + PADDING,
-                  work.y1 () + SEARCH_TOP + SearchBox::HEIGHT + SEARCH_MARGIN,
-                  work.x2 () - PADDING, work.y2 () - PADDING };
+    placeSearch ();
 
     items.clear ();
     for (CompWindow *w : screen->windows ())
@@ -219,6 +217,35 @@ VistaScreen::close ()
   updateLifts ();
   detailFrom = detail;
   openness.retarget (0, optionGetAnimations (), DURATION, now);
+  cScreen->damageScreen ();
+}
+
+/* Puts the filter box at the top of the work area, sized for its font,
+ * and the grid's area below it. */
+void
+VistaScreen::placeSearch ()
+{
+  searchBox.setFont (optionGetFilterFont (), optionGetFilterFontSize ());
+  int width = std::max (std::min (SearchBox::WIDTH, work.width () - 2 * PADDING), 1);
+  int height = searchBox.height ();
+  searchBox.place (CompRect (work.x1 () + (work.width () - width) / 2,
+                             work.y1 () + SEARCH_TOP, width, height));
+  area = Rect { work.x1 () + PADDING, work.y1 () + SEARCH_TOP + height + SEARCH_MARGIN,
+                work.x2 () - PADDING, work.y2 () - PADDING };
+}
+
+/* The filter's font changed: while open, the box (and the grid below it,
+ * if the box's height changes) follows straight away. */
+void
+VistaScreen::fontChanged ()
+{
+  if (!shown)
+    return;
+  now = Clock::now ();
+  int top = area.top;
+  placeSearch ();
+  if (area.top != top)
+    relayout (optionGetAnimations ());
   cScreen->damageScreen ();
 }
 
