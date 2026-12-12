@@ -38,7 +38,9 @@ const char *VERTEX =
 
 /* An area (box) filter: each pixel is the average of the texels under it,
  * weighted by how much of each it covers. Unlike sampling with bilinear
- * filtering or mipmaps, this adds no blur of its own.
+ * filtering or mipmaps, this adds no blur of its own. If an axis spans
+ * more than 16 texels (including partial ones), sample the centers of 16
+ * equal slices across it instead. The other axis can still be exact.
  *
  * With `behind` set, texture1 is put behind the window's frame (`frame`, in
  * texels), where the window draws anything, as blur would put the blurred
@@ -60,21 +62,33 @@ const char *FRAGMENT =
   "{\n"
   "  vec2 lo = uv * size - footprint * 0.5;\n"
   "  vec2 hi = lo + footprint;\n"
+  "  vec2 first = floor (lo);\n"
+  "  vec2 stride = vec2 (1.0);\n"
+  "  if (hi.x - first.x > 16.0)\n"
+  "  {\n"
+  "    first.x = lo.x;\n"
+  "    stride.x = footprint.x / 16.0;\n"
+  "  }\n"
+  "  if (hi.y - first.y > 16.0)\n"
+  "  {\n"
+  "    first.y = lo.y;\n"
+  "    stride.y = footprint.y / 16.0;\n"
+  "  }\n"
   "  vec4 sum = vec4 (0.0);\n"
   "  float total = 0.0;\n"
   "  for (int j = 0; j < 16; j++)\n"
   "  {\n"
-  "    float y = floor (lo.y) + float (j);\n"
+  "    float y = first.y + float (j) * stride.y;\n"
   "    if (y >= hi.y)\n"
   "      break;\n"
-  "    float wy = min (hi.y, y + 1.0) - max (lo.y, y);\n"
+  "    float wy = min (hi.y, y + stride.y) - max (lo.y, y);\n"
   "    for (int i = 0; i < 16; i++)\n"
   "    {\n"
-  "      float x = floor (lo.x) + float (i);\n"
+  "      float x = first.x + float (i) * stride.x;\n"
   "      if (x >= hi.x)\n"
   "        break;\n"
-  "      float w = (min (hi.x, x + 1.0) - max (lo.x, x)) * wy;\n"
-  "      sum += texture2D (texture0, (vec2 (x, y) + 0.5) / size) * w;\n"
+  "      float w = (min (hi.x, x + stride.x) - max (lo.x, x)) * wy;\n"
+  "      sum += texture2D (texture0, (vec2 (x, y) + stride * 0.5) / size) * w;\n"
   "      total += w;\n"
   "    }\n"
   "  }\n"
