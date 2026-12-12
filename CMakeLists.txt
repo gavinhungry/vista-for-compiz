@@ -9,6 +9,7 @@ find_package (Compiz REQUIRED)
 include (CompizPlugin)
 
 compiz_plugin (vista PLUGINDEPS composite opengl animation PKGDEPS gl cairo pangocairo xkbcommon)
+target_compile_definitions (vista PRIVATE GL_GLEXT_PROTOTYPES)
 
 # GCC marks template statics (from PluginClassHandler) as unique symbols,
 # and a library with any is never unloaded: turning the plugin off and on

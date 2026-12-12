@@ -343,12 +343,11 @@ Backdrop::draw (const GLMatrix &transform, const CompRect &dest, float opacity)
   stream->addUniform ("alpha", opacity);
   if (stream->end ())
   {
-    glEnable (GL_BLEND);
+    TextureBlend blend;
     GL::activeTexture (GL_TEXTURE0);
     glBindTexture (GL_TEXTURE_2D, a.tex ());
     stream->render (transform);
     glBindTexture (GL_TEXTURE_2D, 0);
-    glDisable (GL_BLEND);
   }
   stream->setProgram (NULL);
 }

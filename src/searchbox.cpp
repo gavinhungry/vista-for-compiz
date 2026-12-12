@@ -1,5 +1,6 @@
 #include "searchbox.h"
 #include "drawing.h"
+#include "glstate.h"
 
 #include <cmath>
 #include <cstring>
@@ -323,15 +324,9 @@ SearchBox::draw (const GLMatrix &transform, float opacity) const
   if (texture.empty () || opacity <= 0)
     return;
 
-  GLint src, dst;
-  glGetIntegerv (GL_BLEND_SRC, &src);
-  glGetIntegerv (GL_BLEND_DST, &dst);
-  glEnable (GL_BLEND);
-  glBlendFunc (GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+  TextureBlend blend;
   drawTexture (transform, texture, RectF (box.x (), box.y (), box.width (), box.height ()),
                box.width (), box.height (), opacity);
-  glBlendFunc (src, dst);
-  glDisable (GL_BLEND);
 }
 
 }

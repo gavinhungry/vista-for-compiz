@@ -1,5 +1,6 @@
 #include "card.h"
 #include "drawing.h"
+#include "glstate.h"
 
 #include <cmath>
 #include <string>
@@ -147,15 +148,9 @@ Card::draw (const GLMatrix &transform, const RectF &rect, const RectF &base,
   if (frame.empty () || opacity <= 0)
     return;
 
-  GLint src, dst;
-  glGetIntegerv (GL_BLEND_SRC, &src);
-  glGetIntegerv (GL_BLEND_DST, &dst);
-  glEnable (GL_BLEND);
-  glBlendFunc (GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+  TextureBlend blend;
   drawTexture (transform, frame, rect, width, height, opacity);
   drawTexture (transform, face, base, width, height, opacity);
-  glBlendFunc (src, dst);
-  glDisable (GL_BLEND);
 }
 
 }

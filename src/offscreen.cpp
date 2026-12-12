@@ -259,11 +259,7 @@ Offscreen::draw (CompWindow *w, const GLMatrix &transform, const CompRect &dest,
   }
   if (stream->end ())
   {
-    GLint src, dst;
-    glGetIntegerv (GL_BLEND_SRC, &src);
-    glGetIntegerv (GL_BLEND_DST, &dst);
-    glEnable (GL_BLEND);
-    glBlendFunc (GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    TextureBlend blend;
     if (behind)
     {
       GL::activeTexture (GL_TEXTURE1);
@@ -279,8 +275,6 @@ Offscreen::draw (CompWindow *w, const GLMatrix &transform, const CompRect &dest,
       glBindTexture (GL_TEXTURE_2D, 0);
       GL::activeTexture (GL_TEXTURE0);
     }
-    glBlendFunc (src, dst);
-    glDisable (GL_BLEND);
   }
   stream->setProgram (NULL);
 }
