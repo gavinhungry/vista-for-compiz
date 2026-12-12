@@ -50,11 +50,11 @@ In CompizConfig Settings Manager, under "Vista":
 | ---------------------- | --------------- | ------------------------------------------- |
 | Open Overview (key)    | `Super+Shift+O` | Key that opens or closes the overview       |
 | Open Overview (edge)   | none            | Screen edge or corner that does the same    |
-| Windows                | `any`           | A window match to further limit the windows |
 | Show Minimized Windows | on              | Show minimized windows as cards             |
 | Animations             | on              | Animate opening, closing and hover          |
+| Windows                | `any`           | A window match to further limit the windows |
 | Smooth Window Scaling  | on              | Shrink windows smoothly (see below)         |
-| Accent Color          | GNOME blue      | The search box's focus ring and selection   |
+| Accent Color           | GNOME blue      | The search box's focus ring and selection   |
 
 With Smooth Window Scaling, each shrunk window is drawn at full size
 offscreen, then scaled down as one picture, so its text and decoration stay

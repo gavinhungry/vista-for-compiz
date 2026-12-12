@@ -30,15 +30,20 @@
       </group>
       <group>
         <_short>Behavior</_short>
-        <option name="window_match" type="match">
-          <_short>Windows</_short>
-          <_long>Limits which windows are shown in the overview. Only normal windows and dialogs that don't belong to another window are shown, and only those on the primary monitor's current workspace.</_long>
-          <default>any</default>
-        </option>
         <option name="include_minimized" type="bool">
           <_short>Show Minimized Windows</_short>
           <_long>Show minimized windows in the overview, as cards with their icon and title</_long>
           <default>true</default>
+        </option>
+        <option name="animations" type="bool">
+          <_short>Animations</_short>
+          <_long>Animate opening and closing the overview, and the windows in it</_long>
+          <default>true</default>
+        </option>
+        <option name="window_match" type="match">
+          <_short>Windows</_short>
+          <_long>Limits which windows are shown in the overview. Only normal windows and dialogs that don't belong to another window are shown, and only those on the primary monitor's current workspace.</_long>
+          <default>any</default>
         </option>
         <option name="smooth_scaling" type="bool">
           <_short>Smooth Window Scaling</_short>
@@ -53,11 +58,6 @@
             <green>0x8484</green>
             <blue>0xe4e4</blue>
           </default>
-        </option>
-        <option name="animations" type="bool">
-          <_short>Animations</_short>
-          <_long>Animate opening and closing the overview, and the windows in it</_long>
-          <default>true</default>
         </option>
       </group>
     </options>
