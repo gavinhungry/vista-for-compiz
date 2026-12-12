@@ -3,6 +3,7 @@
 
 #include <memory>
 #include <set>
+#include <unordered_map>
 #include <vector>
 
 #include <core/core.h>
@@ -106,6 +107,7 @@ class VistaScreen :
     /* The output the overview covers: the RandR primary, or the first. */
     const CompOutput &primaryOutput () const;
     bool isCandidate (CompWindow *);
+    void addItem (vista::Item &&);
     void setShown (bool);
     void placeSearch ();
     void fontChanged ();
@@ -134,6 +136,7 @@ class VistaScreen :
     bool shown;
     bool painting;
     std::vector<vista::Item> items;
+    std::unordered_map<Window, size_t> itemIndex;
     CompRect primary;
     CompRect work;
     vista::Backdrop backdrop;

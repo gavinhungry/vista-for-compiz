@@ -13,21 +13,11 @@ namespace
 
 typedef std::vector<std::vector<size_t>> Rows;
 
-/* Splits windows into `numRows` rows of roughly equal total width, taking
- * them top to bottom by their current vertical center, then orders each row
- * left to right by horizontal center. */
+/* Splits the top-to-bottom order into rows of roughly equal total width. */
 Rows
-fillRows (const std::vector<Rect> &items, size_t numRows)
+fillRows (const std::vector<Rect> &items, const std::vector<size_t> &order,
+          size_t numRows, double totalWidth)
 {
-  std::vector<size_t> order (items.size ());
-  std::iota (order.begin (), order.end (), 0);
-  std::stable_sort (order.begin (), order.end (), [&] (size_t a, size_t b) {
-    return items[a].top + items[a].bottom < items[b].top + items[b].bottom;
-  });
-
-  double totalWidth = 0;
-  for (const Rect &it : items)
-    totalWidth += it.width ();
   double ideal = totalWidth / numRows;
 
   Rows rows (numRows);
@@ -51,12 +41,6 @@ fillRows (const std::vector<Rect> &items, size_t numRows)
   rows.erase (std::remove_if (rows.begin (), rows.end (),
                               [] (const std::vector<size_t> &r) { return r.empty (); }),
               rows.end ());
-  for (std::vector<size_t> &r : rows)
-  {
-    std::stable_sort (r.begin (), r.end (), [&] (size_t a, size_t b) {
-      return items[a].left + items[a].right < items[b].left + items[b].right;
-    });
-  }
   return rows;
 }
 
@@ -133,18 +117,34 @@ layout (const std::vector<Rect> &items, const Rect &area, int gap)
   if (items.empty () || area.width () <= 0 || area.height () <= 0)
     return std::vector<Rect> ();
 
+  std::vector<size_t> order (items.size ());
+  std::iota (order.begin (), order.end (), 0);
+  std::stable_sort (order.begin (), order.end (), [&] (size_t a, size_t b) {
+    return items[a].top + items[a].bottom < items[b].top + items[b].bottom;
+  });
+  double totalWidth = 0;
+  for (const Rect &it : items)
+    totalWidth += it.width ();
+
   double bestScale = -1;
   Rows best;
   for (size_t numRows = 1; numRows <= items.size (); numRows++)
   {
-    Rows rows = fillRows (items, numRows);
+    Rows rows = fillRows (items, order, numRows, totalWidth);
     double scale = fitScale (items, rows, area, gap);
     /* Strictly better only, so ties keep the smaller row count. */
     if (best.empty () || scale > bestScale + 1e-9)
     {
       bestScale = scale;
-      best = rows;
+      best = std::move (rows);
     }
+  }
+  /* Horizontal order only matters for placement, not for fitting. */
+  for (std::vector<size_t> &row : best)
+  {
+    std::stable_sort (row.begin (), row.end (), [&] (size_t a, size_t b) {
+      return items[a].left + items[a].right < items[b].left + items[b].right;
+    });
   }
   return place (items, best, std::min (bestScale, 1.0), area, gap);
 }

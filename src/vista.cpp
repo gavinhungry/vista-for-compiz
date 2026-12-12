@@ -161,7 +161,6 @@ VistaScreen::open ()
     work = output.workArea () & output;
     placeSearch ();
 
-    items.clear ();
     for (CompWindow *w : screen->windows ())
     {
       if (!isCandidate (w))
@@ -174,7 +173,7 @@ VistaScreen::open ()
       item.names = windowNames (w);
       if (w->minimized ())
         item.card = std::make_shared<Card> ();
-      items.push_back (item);
+      addItem (std::move (item));
     }
     field.clear ();
     typing.reset ();
@@ -258,6 +257,7 @@ void
 VistaScreen::finishClose ()
 {
   items.clear ();
+  itemIndex.clear ();
   setShown (false);
   cScreen->damageScreen ();
 }
@@ -363,15 +363,18 @@ VistaScreen::itemOpacity (const Item &item) const
   return std::max (shown, 1 - openNow);
 }
 
+void
+VistaScreen::addItem (Item &&item)
+{
+  itemIndex.emplace (item.id, items.size ());
+  items.push_back (std::move (item));
+}
+
 Item *
 VistaScreen::findItem (Window id)
 {
-  for (Item &item : items)
-  {
-    if (item.id == id)
-      return &item;
-  }
-  return NULL;
+  auto it = itemIndex.find (id);
+  return it == itemIndex.end () ? NULL : &items[it->second];
 }
 
 RectF
@@ -754,9 +757,8 @@ VistaScreen::activate (Item &item)
 void
 VistaScreen::windowGone (CompWindow *w)
 {
-  auto it = std::find_if (items.begin (), items.end (),
-                          [w] (const Item &item) { return item.id == w->id (); });
-  if (it == items.end ())
+  auto it = itemIndex.find (w->id ());
+  if (it == itemIndex.end ())
     return;
 
   now = Clock::now ();
@@ -764,7 +766,11 @@ VistaScreen::windowGone (CompWindow *w)
     hovered = None;
   if (highlight == w->id ())
     highlight = None;
-  items.erase (it);
+  size_t pos = it->second;
+  itemIndex.erase (it);
+  items.erase (items.begin () + pos);
+  for (size_t i = pos; i < items.size (); i++)
+    itemIndex[items[i].id] = i;
   if (grab)
     relayout (optionGetAnimations ());
   cScreen->damageScreen ();
@@ -833,7 +839,7 @@ VistaScreen::windowMapped (CompWindow *w)
   item.names = windowNames (w);
   item.matching = matches (field.utf8 (), item.names);
   item.shown = Fade (item.matching ? 1 : 0);
-  items.push_back (item);
+  addItem (std::move (item));
   relayout (optionGetAnimations ());
   cScreen->damageScreen ();
 }
