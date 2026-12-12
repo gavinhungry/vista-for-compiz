@@ -12,14 +12,16 @@ namespace vista
 namespace
 {
 
-/* The padding inside the pill, and the icons' size and the space either
- * side of them. */
-const int PADDING = 14;
+/* The icons sit at the centers of the pill's rounded ends, the text a gap
+ * away from them. Without the clear button, the text ends PADDING from the
+ * right edge. */
 const int ICON_SIZE = 12;
-const int ICON_MARGIN = 4;
-const int FONT_SIZE = 12;
-/* The clear button's round highlight on hover. */
-const double CLEAR_HIGHLIGHT_RADIUS = 12;
+const int TEXT_GAP = 8;
+const int PADDING = 14;
+const double FONT_SIZE = 11.5;
+/* The space between the clear button's round highlight on hover and the
+ * pill's edge, all the way round its end. */
+const double CLEAR_HIGHLIGHT_GAP = 5;
 /* Between the caret and the placeholder. */
 const int PLACEHOLDER_GAP = 2;
 const char *PLACEHOLDER = "Type to filter windows";
@@ -27,11 +29,11 @@ const char *PLACEHOLDER = "Type to filter windows";
 /* GNOME Shell's overview, which is always dark: the entry's background
  * (the light foreground mixed into the dark background), lighter on
  * hover. */
-const double FILL[3] = { 64 / 255.0, 64 / 255.0, 68 / 255.0 };
-const double FILL_HOVER[3] = { 74 / 255.0, 74 / 255.0, 78 / 255.0 };
+const double FILL[3] = { 58 / 255.0, 58 / 255.0, 62 / 255.0 };
+const double FILL_HOVER[3] = { 68 / 255.0, 68 / 255.0, 72 / 255.0 };
 const double FILL_ALPHA = 0.92;
 /* A 1 px border a little darker than the fill, as GTK entries have. */
-const double BORDER[3] = { 40 / 255.0, 40 / 255.0, 44 / 255.0 };
+const double BORDER[3] = { 48 / 255.0, 48 / 255.0, 52 / 255.0 };
 /* Text, the placeholder and icons are the foreground at this strength,
  * until focused or hovered. */
 const double DIM = 0.7;
@@ -42,6 +44,7 @@ makeLayout (cairo_t *cr, const std::string &text)
 {
   PangoLayout *layout = pango_cairo_create_layout (cr);
   PangoFontDescription *font = pango_font_description_from_string ("Sans");
+  pango_font_description_set_weight (font, PANGO_WEIGHT_MEDIUM);
   pango_font_description_set_absolute_size (font, FONT_SIZE * PANGO_SCALE);
   pango_layout_set_font_description (layout, font);
   pango_font_description_free (font);
@@ -117,7 +120,7 @@ SearchBox::place (const CompRect &rect)
 int
 SearchBox::textLeft () const
 {
-  return PADDING + ICON_MARGIN + ICON_SIZE + ICON_MARGIN;
+  return box.height () / 2 + ICON_SIZE / 2 + TEXT_GAP;
 }
 
 int
@@ -203,7 +206,7 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
   }
 
   double foreground = focused ? 1 : DIM;
-  double iconCenter = PADDING + ICON_MARGIN + ICON_SIZE / 2.0;
+  double iconCenter = h / 2.0;
   setForeground (cr, DIM);
   searchIcon (cr, iconCenter, h / 2.0);
   bool clear = !field.empty ();
@@ -213,7 +216,7 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
     if (hover == Hit::Clear)
     {
       cairo_new_path (cr);
-      cairo_arc (cr, w - iconCenter, h / 2.0, CLEAR_HIGHLIGHT_RADIUS, 0, 2 * M_PI);
+      cairo_arc (cr, w - iconCenter, h / 2.0, h / 2.0 - CLEAR_HIGHLIGHT_GAP, 0, 2 * M_PI);
       setForeground (cr, 0.1);
       cairo_fill (cr);
     }
