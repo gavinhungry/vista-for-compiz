@@ -66,6 +66,7 @@ class VistaScreen :
     ~VistaScreen ();
 
     void handleEvent (XEvent *) override;
+    void outputChangeNotify () override;
     void preparePaint (int) override;
     void donePaint () override;
     bool glPaintOutput (const GLScreenPaintAttrib &, const GLMatrix &,
@@ -105,6 +106,7 @@ class VistaScreen :
   private:
     /* The output the overview covers: the RandR primary, or the first. */
     const CompOutput &primaryOutput () const;
+    void layoutOutput (const CompOutput &);
     bool isCandidate (CompWindow *);
     void addWindow (CompWindow *);
     void setShown (bool);
@@ -131,6 +133,8 @@ class VistaScreen :
 
     CompScreen::GrabHandle grab;
     Window inputShield = None;
+    int randrEvent = -1;
+    bool outputChanged = false;
     /* The cursor the grab shows. */
     Cursor cursor;
     bool shown;

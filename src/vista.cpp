@@ -114,6 +114,9 @@ VistaScreen::VistaScreen (CompScreen *s) :
   ScreenInterface::setHandler (screen, false);
   CompositeScreenInterface::setHandler (cScreen, false);
   GLScreenInterface::setHandler (gScreen, false);
+  int error;
+  if (!XRRQueryExtension (screen->dpy (), &randrEvent, &error))
+    randrEvent = -1;
 
   /* Holding the key down only toggles once: its repeats (which compiz
    * spots) are taken and ignored. A new press still turns the overview
@@ -196,7 +199,7 @@ VistaScreen::toggle ()
 bool
 VistaScreen::open ()
 {
-  if (grab || screen->otherGrabExist ("vista", NULL))
+  if (grab || screen->outputDevs ().empty () || screen->otherGrabExist ("vista", NULL))
     return false;
 
   cursor = screen->normalCursor ();
@@ -212,31 +215,22 @@ VistaScreen::open ()
                                screen->width (), screen->height (), 0, 0,
                                InputOnly, CopyFromParent, CWOverrideRedirect, &attrs);
   stackInputShield ();
+  /* Watch primary changes without replacing Compiz's root event mask. */
+  if (randrEvent >= 0)
+    XRRSelectInput (screen->dpy (), inputShield, RRScreenChangeNotifyMask | RROutputChangeNotifyMask);
   XMapWindow (screen->dpy (), inputShield);
 
   now = Clock::now ();
   /* Reopening while it closes carries on from where it got to. */
   if (!shown)
   {
-    const CompOutput &output = primaryOutput ();
-    primary = output;
-    work = output.workArea () & output;
-    placeSearch ();
-
     field.clear ();
     query.clear ();
     typing.reset ();
-    for (CompWindow *w : screen->windows ())
-    {
-      if (isCandidate (w))
-        addWindow (w);
-    }
-    relayout (false);
-    hovered = highlight = None;
+    layoutOutput (primaryOutput ());
     detail = detailFrom = 1;
     openNow = 0;
     openness = Fade (0);
-    backdropStale = true;
     setShown (true);
   }
   else
@@ -329,6 +323,7 @@ VistaScreen::setShown (bool on)
 {
   shown = on;
   screen->handleEventSetEnabled (this, on);
+  screen->outputChangeNotifySetEnabled (this, on);
   cScreen->preparePaintSetEnabled (this, on);
   cScreen->donePaintSetEnabled (this, on);
   gScreen->glPaintOutputSetEnabled (this, on);
@@ -1036,7 +1031,12 @@ VistaScreen::handleEvent (XEvent *event)
         break;
 
       case PropertyNotify:
-        if (event->xproperty.atom == Atoms::wmIcon)
+        if (event->xproperty.window == screen->root () && event->xproperty.atom == Atoms::workarea)
+        {
+          outputChanged = true;
+          cScreen->damageScreen ();
+        }
+        else if (event->xproperty.atom == Atoms::wmIcon)
         {
           Item *item = findItem (event->xproperty.window);
           if (item && item->card)
@@ -1101,13 +1101,66 @@ VistaScreen::handleEvent (XEvent *event)
     }
   }
 
+  if (randrEvent >= 0 && (event->type == randrEvent + RRScreenChangeNotify ||
+                          event->type == randrEvent + RRNotify))
+  {
+    outputChanged = true;
+    cScreen->damageScreen ();
+  }
   screen->handleEvent (event);
+}
+
+void
+VistaScreen::outputChangeNotify ()
+{
+  screen->outputChangeNotify ();
+  outputChanged = true;
+  cScreen->damageScreen ();
+}
+
+/* Rebuild from current frames, keeping the filter across monitor changes. */
+void
+VistaScreen::layoutOutput (const CompOutput &output)
+{
+  outputChanged = false;
+  primary = output;
+  work = output.workArea () & output;
+  placeSearch ();
+  backdropStale = true;
+  items.clear ();
+  itemIndex.clear ();
+  for (CompWindow *w : screen->windows ())
+  {
+    if (isCandidate (w))
+      addWindow (w);
+  }
+  relayout (false);
+  hovered = highlight = None;
+  hoverActive = false;
+  searchHover = SearchBox::Hit::Outside;
 }
 
 void
 VistaScreen::preparePaint (int ms)
 {
   now = Clock::now ();
+  /* Wait until Compiz has processed the output and work area changes. */
+  if (outputChanged && grab)
+  {
+    outputChanged = false;
+    if (screen->outputDevs ().empty ())
+      close ();
+    else
+    {
+      XResizeWindow (screen->dpy (), inputShield, screen->width (), screen->height ());
+      const CompOutput &output = primaryOutput ();
+      if (primary != output || work != (output.workArea () & output))
+      {
+        layoutOutput (output);
+        resetBlink ();
+      }
+    }
+  }
   openNow = openness.current (now);
   detail = detailAlpha (detailFrom, openness, now);
   cScreen->preparePaint (ms);
@@ -1248,9 +1301,7 @@ VistaScreen::primaryOutput () const
 {
   const CompOutput::vector &outputs = screen->outputDevs ();
   Display *dpy = screen->dpy ();
-  int event, error;
-
-  if (XRRQueryExtension (dpy, &event, &error))
+  if (randrEvent >= 0)
   {
     RROutput primary = XRRGetOutputPrimary (dpy, screen->root ());
     XRRScreenResources *res = primary ? XRRGetScreenResourcesCurrent (dpy, screen->root ()) : NULL;
