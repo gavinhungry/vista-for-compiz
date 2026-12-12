@@ -2,7 +2,6 @@
 #define VISTA_VISTA_H
 
 #include <memory>
-#include <set>
 #include <unordered_map>
 #include <vector>
 
@@ -179,8 +178,8 @@ class VistaScreen :
     Window hovered;
     Window highlight;
     Window pressed;
-    /* Windows asked to close from the overview. */
-    std::set<Window> closing;
+    /* How long to expect a confirmation dialog after each close request. */
+    std::unordered_map<Window, vista::Clock::time_point> closing;
     unsigned int pressedButton;
 };
 

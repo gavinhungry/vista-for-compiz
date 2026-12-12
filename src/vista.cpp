@@ -42,6 +42,8 @@ const float BLINK_TIMEOUT = 10;
  * click. */
 const Time MULTI_CLICK_MS = 400;
 const int MULTI_CLICK_DISTANCE = 4;
+/* A cancelled close doesn't send us a notification. */
+const auto CLOSE_DIALOG_TIMEOUT = std::chrono::seconds (5);
 
 /* Size of a minimized window's card when it starts animating in, relative
  * to its slot. */
@@ -835,6 +837,7 @@ VistaScreen::activate (Item &item)
 void
 VistaScreen::windowGone (CompWindow *w)
 {
+  closing.erase (w->id ());
   auto it = itemIndex.find (w->id ());
   if (it == itemIndex.end ())
     return;
@@ -894,21 +897,30 @@ VistaScreen::windowMapped (CompWindow *w)
   if (!grab || findItem (w->id ()))
     return;
 
-  for (Window id : closing)
+  now = Clock::now ();
+  bool dialog = w->type () & (CompWindowTypeDialogMask | CompWindowTypeModalDialogMask);
+  bool groupDialog = dialog && (!w->transientFor () || w->transientFor () == screen->root ());
+  for (auto it = closing.begin (); it != closing.end ();)
   {
+    if (it->second <= now)
+    {
+      it = closing.erase (it);
+      continue;
+    }
+    Window id = it->first;
     CompWindow *owner = screen->findWindow (id);
     if (w->transientFor () == id ||
-        (owner && w->clientLeader () && w->clientLeader () == owner->clientLeader ()))
+        (groupDialog && owner && w->clientLeader () && w->clientLeader () == owner->clientLeader ()))
     {
       close ();
       w->activate ();
       return;
     }
+    ++it;
   }
 
   if (!isCandidate (w))
     return;
-  now = Clock::now ();
   addWindow (w);
   relayout (optionGetAnimations ());
   cScreen->damageScreen ();
@@ -1015,7 +1027,7 @@ VistaScreen::handleEvent (XEvent *event)
           {
             if (CompWindow *w = screen->findWindow (id))
             {
-              closing.insert (id);
+              closing[id] = now + CLOSE_DIALOG_TIMEOUT;
               w->close (screen->getCurrentTime ());
             }
           }
