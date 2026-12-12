@@ -69,7 +69,6 @@ class VistaScreen :
     void handleEvent (XEvent *) override;
     void preparePaint (int) override;
     void donePaint () override;
-    void damageRegion (const CompRegion &) override;
     bool glPaintOutput (const GLScreenPaintAttrib &, const GLMatrix &,
                         const CompRegion &, CompOutput *, unsigned int) override;
 
@@ -113,6 +112,7 @@ class VistaScreen :
     void fontChanged ();
     void relayout (bool animate);
     void finishClose ();
+    void paintOverview (const GLMatrix &, const CompRect &clip);
     vista::Item *itemAt (int x, int y);
     void updateCursor ();
     void setHover (vista::Item *);
@@ -175,7 +175,6 @@ class VistaScreen :
     /* Windows asked to close from the overview. */
     std::set<Window> closing;
     unsigned int pressedButton;
-    bool inDamage;
 };
 
 class VistaWindow :

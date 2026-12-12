@@ -54,6 +54,8 @@ class StateSaver
       glGetIntegerv (GL_VIEWPORT, viewport);
       glGetFloatv (GL_COLOR_CLEAR_VALUE, clear);
       scissor = glIsEnabled (GL_SCISSOR_TEST);
+      if (scissor)
+        glGetIntegerv (GL_SCISSOR_BOX, box);
       blend = glIsEnabled (GL_BLEND);
       cull = glIsEnabled (GL_CULL_FACE);
       glDisable (GL_SCISSOR_TEST);
@@ -66,6 +68,8 @@ class StateSaver
       (*GL::bindFramebuffer) (GL::FRAMEBUFFER, framebuffer);
       glViewport (viewport[0], viewport[1], viewport[2], viewport[3]);
       glClearColor (clear[0], clear[1], clear[2], clear[3]);
+      if (scissor)
+        glScissor (box[0], box[1], box[2], box[3]);
       restoreSwitch (GL_SCISSOR_TEST, scissor);
       restoreSwitch (GL_BLEND, blend);
       restoreSwitch (GL_CULL_FACE, cull);
@@ -74,6 +78,7 @@ class StateSaver
   private:
     GLint framebuffer;
     GLint viewport[4];
+    GLint box[4];
     GLfloat clear[4];
     GLboolean scissor, blend, cull;
 };

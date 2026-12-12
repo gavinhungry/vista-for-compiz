@@ -78,6 +78,18 @@ cardStart (const CompRect &work, const RectF &slot)
   return RectF ((work.x1 () + work.x2 ()) / 2.0f - w / 2, work.y2 () - h, w, h);
 }
 
+/* Map screen coordinates into a preview, allowing for pixel rounding in
+ * both the direct transform and the offscreen texture's destination. */
+CompRect
+previewRect (const RectF &slot, const CompRect &frame, const CompRect &source)
+{
+  float scale = slot.width / std::max (frame.width (), 1);
+  return CompRect (std::floor (slot.x + (source.x () - frame.x ()) * scale) - 2,
+                   std::floor (slot.y + (source.y () - frame.y ()) * scale) - 2,
+                   std::ceil (source.width () * scale) + 5,
+                   std::ceil (source.height () * scale) + 5);
+}
+
 }
 
 VistaScreen::VistaScreen (CompScreen *s) :
@@ -95,8 +107,7 @@ VistaScreen::VistaScreen (CompScreen *s) :
   hovered (None),
   highlight (None),
   pressed (None),
-  pressedButton (0),
-  inDamage (false)
+  pressedButton (0)
 {
   ScreenInterface::setHandler (screen, false);
   CompositeScreenInterface::setHandler (cScreen, false);
@@ -271,7 +282,6 @@ VistaScreen::setShown (bool on)
   screen->handleEventSetEnabled (this, on);
   cScreen->preparePaintSetEnabled (this, on);
   cScreen->donePaintSetEnabled (this, on);
-  cScreen->damageRegionSetEnabled (this, on);
   gScreen->glPaintOutputSetEnabled (this, on);
   for (CompWindow *w : screen->windows ())
     VistaWindow::get (w)->setHooks (on);
@@ -1038,25 +1048,21 @@ VistaScreen::donePaint ()
   cScreen->donePaint ();
 }
 
-void
-VistaScreen::damageRegion (const CompRegion &region)
-{
-  /* The overview covers the output, so any change repaints all of it. */
-  if (!inDamage)
-  {
-    inDamage = true;
-    cScreen->damageScreen ();
-    inDamage = false;
-    return;
-  }
-  cScreen->damageRegion (region);
-}
-
 bool
 VistaScreen::glPaintOutput (const GLScreenPaintAttrib &attrib,
                             const GLMatrix &transform, const CompRegion &region,
                             CompOutput *output, unsigned int mask)
 {
+  /* Compiz can request an empty region on an unaffected output. */
+  bool full = mask & PAINT_SCREEN_FULL_MASK;
+  if (!full && region.isEmpty ())
+    return gScreen->glPaintOutput (attrib, transform, region, output, mask);
+
+  /* Let Compiz retry with a full output rather than replay the overlay
+   * for every fragment of a heavily damaged region. */
+  if (!full && region.numRects () > 16 && output->intersects (primary))
+    return false;
+
   if (backdropStale)
   {
     backdrop.update (primary);
@@ -1070,22 +1076,62 @@ VistaScreen::glPaintOutput (const GLScreenPaintAttrib &attrib,
   GLMatrix sTransform (transform);
   sTransform.toScreenSpace (output, -DEFAULT_Z_CAMERA);
 
-  backdrop.draw (sTransform, primary, openNow);
+  if (full || region.contains (*output))
+    paintOverview (sTransform, *output);
+  else
+  {
+    /* Transformed windows ignore their paint region. Clip the overlay
+     * explicitly so translucent edges aren't blended over old pixels. */
+    GLboolean scissor = glIsEnabled (GL_SCISSOR_TEST);
+    GLint box[4];
+    glGetIntegerv (GL_SCISSOR_BOX, box);
+    glEnable (GL_SCISSOR_TEST);
+    for (CompRect clip : region.rects ())
+    {
+      if (scissor)
+        clip = clip & CompRect (box[0], screen->height () - box[1] - box[3], box[2], box[3]);
+      if (clip.isEmpty ())
+        continue;
+      glScissor (clip.x (), screen->height () - clip.y2 (), clip.width (), clip.height ());
+      paintOverview (sTransform, clip);
+    }
+    glScissor (box[0], box[1], box[2], box[3]);
+    if (!scissor)
+      glDisable (GL_SCISSOR_TEST);
+  }
+  return true;
+}
+
+void
+VistaScreen::paintOverview (const GLMatrix &sTransform, const CompRect &clip)
+{
+  if (clip.intersects (primary))
+    backdrop.draw (sTransform, primary, openNow);
 
   for (Item &item : items)
   {
-    CompWindow *w = item.card ? screen->findWindow (item.id) : NULL;
+    if (!item.card || !itemOpacity (item))
+      continue;
+    RectF r = itemRect (item);
+    if (r.x >= clip.x2 () || r.y >= clip.y2 () ||
+        r.x + r.width <= clip.x1 () || r.y + r.height <= clip.y1 ())
+      continue;
+    CompWindow *w = screen->findWindow (item.id);
     if (!w)
       continue;
     item.card->render (w, item.names.title (), std::round (item.to.width),
                        std::round (item.to.height));
-    item.card->draw (sTransform, itemRect (item), baseRect (item), itemOpacity (item));
+    item.card->draw (sTransform, r, baseRect (item), itemOpacity (item));
   }
 
   painting = true;
   for (CompWindow *w : cScreen->getWindowPaintList ())
   {
-    if (!w->destroyed () && w->isViewable () && findItem (w->id ()))
+    if (w->destroyed () || !w->isViewable ())
+      continue;
+    Item *item = findItem (w->id ());
+    if (item && !item->card && itemOpacity (*item) &&
+        clip.intersects (previewRect (itemRect (*item), w->borderRect (), w->outputRect ())))
     {
       GLWindow *gw = GLWindow::get (w);
       gw->glPaint (gw->paintAttrib (), sTransform, CompRegion::infinite (), 0);
@@ -1094,9 +1140,11 @@ VistaScreen::glPaintOutput (const GLScreenPaintAttrib &attrib,
   painting = false;
 
   /* Over the windows, which can pass under it while they move. */
-  searchBox.update (field, !highlight, caretOn, searchHover, optionGetAccentColor ());
-  searchBox.draw (sTransform, openNow);
-  return true;
+  if (clip.intersects (searchBox.rect ()))
+  {
+    searchBox.update (field, !highlight, caretOn, searchHover, optionGetAccentColor ());
+    searchBox.draw (sTransform, openNow);
+  }
 }
 
 const Offscreen::Behind *
@@ -1247,7 +1295,19 @@ bool
 VistaWindow::damageRect (bool initial, const CompRect &rect)
 {
   stale = true;
-  return cWindow->damageRect (initial, rect);
+  bool handled = cWindow->damageRect (initial, rect);
+  VistaScreen *vs = VistaScreen::get (screen);
+  Item *item = vs->findItem (window->id ());
+  if (!item || item->card)
+    return handled;
+
+  /* Moving frames already request full damage. Otherwise the preview
+   * replaces this window, so its original position needs no repaint. */
+  if (!(vs->cScreen->damageMask () & COMPOSITE_SCREEN_DAMAGE_ALL_MASK) &&
+      vs->itemOpacity (*item))
+    vs->cScreen->damageRegion (previewRect (vs->itemRect (*item), window->borderRect (),
+                                           window->outputRect ()));
+  return true;
 }
 
 void
