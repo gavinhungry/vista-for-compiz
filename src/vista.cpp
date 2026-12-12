@@ -1146,7 +1146,7 @@ VistaScreen::paintOverview (const GLMatrix &sTransform, const CompRect &clip)
   painting = false;
 
   /* Over the windows, which can pass under it while they move. */
-  if (clip.intersects (searchBox.rect ()))
+  if (clip.intersects (searchBox.paintBounds ()))
   {
     searchBox.update (field, !highlight, caretOn, searchHover, optionGetAccentColor ());
     searchBox.draw (sTransform, openNow);

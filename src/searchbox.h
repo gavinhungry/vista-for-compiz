@@ -54,6 +54,7 @@ class SearchBox
     /* Puts the box at `rect`, in screen coordinates. */
     void place (const CompRect &rect);
     const CompRect &rect () const { return box; }
+    const CompRect &paintBounds () const { return bounds; }
 
     Hit hit (int x, int y, const Field &field) const;
     /* The character position in `field` nearest screen x-coordinate `x`,
@@ -70,7 +71,7 @@ class SearchBox
     int textLeft () const;
     int textRight (bool clear) const;
 
-    CompRect box;
+    CompRect box, bounds;
     std::string family = "Sans";
     double fontSize = 12;
     State shown;

@@ -34,6 +34,8 @@ const char *PLACEHOLDER = "Type to filter windows";
 const double FILL[3] = { 58 / 255.0, 58 / 255.0, 62 / 255.0 };
 const double FILL_HOVER[3] = { 68 / 255.0, 68 / 255.0, 72 / 255.0 };
 const double FILL_ALPHA = 0.92;
+/* A soft shadow extending equally beyond every edge of the pill. */
+const int SHADOW = 8;
 /* While focused, a 1 px border a little darker than the fill, as GTK
  * entries have. */
 const double BORDER[3] = { 48 / 255.0, 48 / 255.0, 52 / 255.0 };
@@ -150,6 +152,8 @@ SearchBox::place (const CompRect &rect)
   if (rect == box)
     return;
   box = rect;
+  bounds = CompRect (box.x () - SHADOW, box.y () - SHADOW,
+                     box.width () + 2 * SHADOW, box.height () + 2 * SHADOW);
   drawn = false;
   scroll = 0;
 }
@@ -215,8 +219,19 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
   int w = std::max (box.width (), 1), h = std::max (box.height (), 1);
   double accent[3] = { accentColor[0] / 65535.0, accentColor[1] / 65535.0,
                        accentColor[2] / 65535.0 };
-  cairo_surface_t *surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, w, h);
+  cairo_surface_t *surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32,
+                                                         bounds.width (), bounds.height ());
   cairo_t *cr = cairo_create (surface);
+  cairo_translate (cr, SHADOW, SHADOW);
+
+  /* Nest translucent pills for a gradual falloff around the curved ends
+   * as well as the straight sides. */
+  for (int i = SHADOW; i > 0; i--)
+  {
+    roundedRect (cr, -i, -i, w + 2 * i, h + 2 * i, h / 2.0 + i);
+    cairo_set_source_rgba (cr, 0, 0, 0, 0.045 * (SHADOW + 1 - i) / SHADOW);
+    cairo_fill (cr);
+  }
 
   /* The pill. Focused, it's tinted with the accent and has a border, with
    * a 1 px line in the accent just inside it; the fill then stops at the
@@ -235,7 +250,10 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
   else
     roundedRect (cr, 0, 0, w, h, h / 2.0);
   cairo_set_source_rgba (cr, r, g, b, FILL_ALPHA);
+  /* Replace the shadow inside the translucent fill. */
+  cairo_set_operator (cr, CAIRO_OPERATOR_SOURCE);
   cairo_fill_preserve (cr);
+  cairo_set_operator (cr, CAIRO_OPERATOR_OVER);
   if (focused)
   {
     cairo_set_line_width (cr, 1);
@@ -313,7 +331,7 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
   cairo_restore (cr);
   g_object_unref (layout);
 
-  texture = toTexture (surface, w, h);
+  texture = toTexture (surface, bounds.width (), bounds.height ());
   cairo_destroy (cr);
   cairo_surface_destroy (surface);
 }
@@ -325,8 +343,8 @@ SearchBox::draw (const GLMatrix &transform, float opacity) const
     return;
 
   TextureBlend blend;
-  drawTexture (transform, texture, RectF (box.x (), box.y (), box.width (), box.height ()),
-               box.width (), box.height (), opacity);
+  drawTexture (transform, texture, RectF (bounds.x (), bounds.y (), bounds.width (), bounds.height ()),
+               bounds.width (), bounds.height (), opacity);
 }
 
 }
