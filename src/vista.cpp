@@ -706,6 +706,11 @@ bool
 VistaScreen::handleKey (XKeyEvent &event)
 {
   KeySym sym = XkbKeycodeToKeysym (screen->dpy (), event.keycode, 0, 0);
+  KeySym typed;
+  XLookupString (&event, NULL, 0, &typed, NULL);
+  /* Num Lock and Shift decide whether keypad keys type or navigate. */
+  if (IsKeypadKey (sym))
+    sym = typed;
   bool ctrl = event.state & ControlMask;
   bool shift = event.state & ShiftMask;
   /* With no window selected, the filter box has focus. */
@@ -776,8 +781,6 @@ VistaScreen::handleKey (XKeyEvent &event)
    * reach compiz. */
   if (event.state & (ControlMask | Mod1Mask | Mod4Mask))
     return false;
-  KeySym typed;
-  XLookupString (&event, NULL, 0, &typed, NULL);
   Typing::Result result = typing.feed (typed);
   if (!result.typed)
     return false;
