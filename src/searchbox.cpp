@@ -313,9 +313,18 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
   auto [start, end] = field.selection ();
   if (focused && clear && start != end)
   {
-    double x1 = caretX (layout, field.byteOffset (start));
-    double x2 = caretX (layout, field.byteOffset (end));
-    cairo_rectangle (cr, x + x1, top, x2 - x1, logical.height);
+    /* A single selection can span disjoint runs in bidirectional text. */
+    PangoLayoutLine *line = pango_layout_get_line_readonly (layout, 0);
+    int *ranges, count;
+    pango_layout_line_get_x_ranges (line, field.byteOffset (start), field.byteOffset (end),
+                                    &ranges, &count);
+    for (int i = 0; i < count; i++)
+    {
+      double x1 = (double) ranges[2 * i] / PANGO_SCALE;
+      double x2 = (double) ranges[2 * i + 1] / PANGO_SCALE;
+      cairo_rectangle (cr, x + x1, top, x2 - x1, logical.height);
+    }
+    g_free (ranges);
     if (useAccent)
       cairo_set_source_rgba (cr, accent[0], accent[1], accent[2], 0.3);
     else
