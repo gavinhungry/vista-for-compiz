@@ -57,7 +57,8 @@ In CompizConfig Settings Manager, under "Vista":
 | Smooth Window Scaling  | on              | Shrink windows smoothly (see below)         |
 | Filter Font            | `Sans`          | The search box's font, Medium unless styled |
 | Filter Font Size       | 12              | Its text size in pixels (8–20)              |
-| Accent Color           | GNOME blue      | The search box's focus ring and selection   |
+| Use Filter Accent Color | on             | Tint the focused search box and color its focus ring and selection. Off removes the focus outline and tint and uses gray for selection. |
+| Accent Color           | GNOME blue      | The search box's focus ring, fill tint and selection |
 
 With Smooth Window Scaling, each shrunk window is drawn at full size
 offscreen, then scaled down as one picture, so its text and decoration stay
@@ -93,13 +94,14 @@ Development
 `dev.sh` runs the plugin in compiz on a throwaway Xvfb display (`:9`), with
 software OpenGL, a wallpaper and a few test windows (one minimized), so it can
 be tried without touching the real session. Compiz loads its default plugins
-there too, with settings kept in memory only.
+there too, with settings kept under `build/run/config`.
 
 ```
 ./dev.sh build              build build/libvista.so
 ./dev.sh test               build, then run the unit tests
 ./dev.sh install            build, then install to ~/.compiz-1
 ./dev.sh start              build, then start Xvfb, compiz and test windows
+./dev.sh settings           open Vista in CCSM on the test display
 ./dev.sh key super+shift+o  send keys
 ./dev.sh run xdotool ...    run a command on the test display
 ./dev.sh shot [file]        screenshot the display

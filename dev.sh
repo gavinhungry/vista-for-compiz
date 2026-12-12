@@ -15,6 +15,7 @@ Usage: ./dev.sh <command> [args]
                       session
   start               stop, build, then start Xvfb, compiz with vista, and
                       a few test windows
+  settings            open Vista in CCSM with the test session's settings
   stop                stop everything start started
   shot [file]         screenshot the display (default build/run/shot.png)
   key <keys...>       send keys with xdotool, e.g. key super+shift+o
@@ -34,6 +35,13 @@ EOF
 display=${VISTA_DISPLAY:-:9}
 size=${VISTA_SIZE:-1920x1080}
 run_dir=build/run
+test_env=(env
+  "DISPLAY=$display"
+  "XDG_CONFIG_HOME=$PWD/$run_dir/config"
+  GSETTINGS_BACKEND=keyfile
+  "GSETTINGS_SCHEMA_DIR=$PWD/build/generated/glib-2.0/schemas"
+  "COMPIZ_METADATA_PATH=$PWD/build/generated"
+  "COMPIZ_PLUGIN_DIR=$PWD/build")
 
 # Xvfb has no GPU; the NVIDIA EGL vendor crashes it, so force Mesa.
 export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
@@ -134,8 +142,7 @@ start() {
   if [[ -n ${VISTA_SETTINGS:-} ]]; then
     cp "$VISTA_SETTINGS" "$settings/keyfile"
   fi
-  GSETTINGS_BACKEND=keyfile XDG_CONFIG_HOME=$PWD/$run_dir/config COMPIZ_PLUGIN_DIR=$PWD/build \
-    spawn compiz compiz --replace --no-auto-add-ccp composite opengl move place \
+  spawn compiz "${test_env[@]}" compiz --replace --no-auto-add-ccp composite opengl move place \
     ${VISTA_PLUGINS:-} vista ${VISTA_PLUGINS_AFTER:-}
   wait_for xprop -root _NET_SUPPORTING_WM_CHECK
   wait_for grep -q 'Starting plugin: vista' "$run_dir/compiz.log"
@@ -163,9 +170,11 @@ case ${1:-} in
     build
     cmake --install build
     echo "Untick and tick Vista in CCSM to load the new build."
+    echo "If the update adds options, also restart Compiz and CCSM."
     ;;
   start) start ;;
   stop) stop ;;
+  settings) "${test_env[@]}" dbus-run-session -- ccsm -p vista ;;
   shot)
     file=${2:-$run_dir/shot.png}
     DISPLAY=$display import -window root "$file"

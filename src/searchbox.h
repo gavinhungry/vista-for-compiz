@@ -38,6 +38,7 @@ class SearchBox
       bool focused = false;
       bool caretOn = false;
       Hit hover = Hit::Outside;
+      bool useAccent = true;
       /* The accent color, RGB, 0..65535. */
       unsigned short accent[3] = { 0, 0, 0 };
 
@@ -63,7 +64,7 @@ class SearchBox
 
     /* Redraws it, if it shows something different from last time. */
     void update (const Field &field, bool focused, bool caretOn, Hit hover,
-                 const unsigned short accent[3]);
+                 bool useAccent, const unsigned short accent[3]);
     void draw (const GLMatrix &transform, float opacity) const;
 
   private:

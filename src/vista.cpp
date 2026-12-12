@@ -128,6 +128,13 @@ VistaScreen::VistaScreen (CompScreen *s) :
   optionSetFilterFontNotify (font);
   optionSetFilterFontSizeNotify (font);
 
+  auto accent = [this] (CompOption *, Options) {
+    if (shown)
+      cScreen->damageRegion (searchBox.paintBounds ());
+  };
+  optionSetUseFilterAccentColorNotify (accent);
+  optionSetAccentColorNotify (accent);
+
   blink.setTimes (BLINK_MS, BLINK_MS);
   blink.setCallback ([this] { return blinkCaret (); });
 
@@ -1188,7 +1195,8 @@ VistaScreen::paintOverview (const GLMatrix &sTransform, const CompRect &clip)
   /* Over the windows, which can pass under it while they move. */
   if (clip.intersects (searchBox.paintBounds ()))
   {
-    searchBox.update (field, !highlight, caretOn, searchHover, optionGetAccentColor ());
+    searchBox.update (field, !highlight, caretOn, searchHover,
+                      optionGetUseFilterAccentColor (), optionGetAccentColor ());
     searchBox.draw (sTransform, openNow);
   }
 }

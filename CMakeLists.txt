@@ -11,6 +11,15 @@ include (CompizPlugin)
 compiz_plugin (vista PLUGINDEPS composite opengl animation PKGDEPS gl cairo pangocairo xkbcommon)
 target_compile_definitions (vista PRIVATE GL_GLEXT_PROTOTYPES)
 
+# Compiz's local schema compilation rule can omit the generated XML from
+# its dependencies, leaving GSettings unaware of newly added options.
+if (TARGET compiz_gsettings_compile_local AND TARGET vista_gsettings_schema)
+  set (schema_dir "${CMAKE_BINARY_DIR}/generated/glib-2.0/schemas")
+  add_custom_command (OUTPUT "${schema_dir}/gschemas.compiled" APPEND
+                      DEPENDS "${schema_dir}/org.compiz.vista.gschema.xml")
+  add_dependencies (compiz_gsettings_compile_local vista_gsettings_schema)
+endif ()
+
 # GCC marks template statics (from PluginClassHandler) as unique symbols,
 # and a library with any is never unloaded: turning the plugin off and on
 # again would keep running the old build.

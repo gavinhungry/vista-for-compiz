@@ -63,9 +63,14 @@
           <max>20</max>
           <precision>0.5</precision>
         </option>
+        <option name="use_filter_accent_color" type="bool">
+          <_short>Use Filter Accent Color</_short>
+          <_long>Show a focus outline, fill tint, and text selection in the accent color. Turn off for no focus outline or tint and a gray selection highlight.</_long>
+          <default>true</default>
+        </option>
         <option name="accent_color" type="color">
           <_short>Accent Color</_short>
-          <_long>Color of the filter box's focus ring and selected text</_long>
+          <_long>Color for the filter box's focus ring, fill tint, and text selection. Only used when Use Filter Accent Color is enabled.</_long>
           <default>
             <red>0x3535</red>
             <green>0x8484</green>

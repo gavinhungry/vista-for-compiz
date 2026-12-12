@@ -36,12 +36,12 @@ const double FILL_HOVER[3] = { 68 / 255.0, 68 / 255.0, 72 / 255.0 };
 const double FILL_ALPHA = 0.92;
 /* A soft shadow extending equally beyond every edge of the pill. */
 const int SHADOW = 8;
-/* While focused, a 1 px border a little darker than the fill, as GTK
- * entries have. */
+/* Behind the accent ring, a 1 px border a little darker than the fill. */
 const double BORDER[3] = { 48 / 255.0, 48 / 255.0, 52 / 255.0 };
 /* Text, the placeholder and icons are the foreground at this strength,
  * until focused or hovered. */
 const double DIM = 0.7;
+const double FOCUSED_PLACEHOLDER = 0.55;
 const double FOREGROUND[3] = { 250 / 255.0, 250 / 255.0, 251 / 255.0 };
 
 /* Medium weight, unless `family` gives a style that says otherwise. */
@@ -117,7 +117,7 @@ SearchBox::State::operator== (const State &o) const
 {
   return text == o.text && caret == o.caret && selection == o.selection &&
          focused == o.focused && caretOn == o.caretOn && hover == o.hover &&
-         std::memcmp (accent, o.accent, sizeof accent) == 0;
+         useAccent == o.useAccent && std::memcmp (accent, o.accent, sizeof accent) == 0;
 }
 
 void
@@ -201,7 +201,7 @@ SearchBox::positionAt (const Field &field, int x) const
 
 void
 SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
-                   const unsigned short accentColor[3])
+                   bool useAccent, const unsigned short accentColor[3])
 {
   State state;
   state.text = field.utf8 ();
@@ -210,7 +210,9 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
   state.focused = focused;
   state.caretOn = caretOn;
   state.hover = hover;
-  std::memcpy (state.accent, accentColor, sizeof state.accent);
+  state.useAccent = useAccent;
+  if (useAccent)
+    std::memcpy (state.accent, accentColor, sizeof state.accent);
   if (drawn && state == shown)
     return;
   shown = state;
@@ -233,19 +235,18 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
     cairo_fill (cr);
   }
 
-  /* The pill. Focused, it's tinted with the accent and has a border, with
-   * a 1 px line in the accent just inside it; the fill then stops at the
-   * border's middle, so the border alone makes the edge, as strong round
-   * the ends as along the straight sides. */
-  const double *fill = hover != Hit::Outside ? FILL_HOVER : FILL;
+  /* With accent enabled, the focused fill stops at the border's middle so
+   * the border alone makes the edge. The accent ring sits just inside it. */
+  bool accented = focused && useAccent;
+  const double *fill = !focused && hover != Hit::Outside ? FILL_HOVER : FILL;
   double r = fill[0], g = fill[1], b = fill[2];
-  if (focused)
+  if (accented)
   {
     r = FILL[0] * 0.95 + accent[0] * 0.05;
     g = FILL[1] * 0.95 + accent[1] * 0.05;
     b = FILL[2] * 0.95 + accent[2] * 0.05;
   }
-  if (focused)
+  if (accented)
     roundedRect (cr, 0.5, 0.5, w - 1, h - 1, (h - 1) / 2.0);
   else
     roundedRect (cr, 0, 0, w, h, h / 2.0);
@@ -254,7 +255,7 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
   cairo_set_operator (cr, CAIRO_OPERATOR_SOURCE);
   cairo_fill_preserve (cr);
   cairo_set_operator (cr, CAIRO_OPERATOR_OVER);
-  if (focused)
+  if (accented)
   {
     cairo_set_line_width (cr, 1);
     cairo_set_source_rgb (cr, BORDER[0], BORDER[1], BORDER[2]);
@@ -315,11 +316,15 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
     double x1 = caretX (layout, field.byteOffset (start));
     double x2 = caretX (layout, field.byteOffset (end));
     cairo_rectangle (cr, x + x1, top, x2 - x1, logical.height);
-    cairo_set_source_rgba (cr, accent[0], accent[1], accent[2], 0.3);
+    if (useAccent)
+      cairo_set_source_rgba (cr, accent[0], accent[1], accent[2], 0.3);
+    else
+      setForeground (cr, 0.3);
     cairo_fill (cr);
   }
   cairo_move_to (cr, clear ? x : x + PLACEHOLDER_GAP, top);
-  setForeground (cr, clear ? foreground : DIM);
+  double placeholder = focused ? FOCUSED_PLACEHOLDER : DIM;
+  setForeground (cr, clear ? foreground : placeholder);
   pango_cairo_show_layout (cr, layout);
   /* As in GNOME Shell, a selection replaces the caret. */
   if (focused && caretOn && start == end)
