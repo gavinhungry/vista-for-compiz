@@ -101,7 +101,12 @@ VistaScreen::VistaScreen (CompScreen *s) :
   CompositeScreenInterface::setHandler (cScreen, false);
   GLScreenInterface::setHandler (gScreen, false);
 
-  auto initiate = [this] (CompAction *, CompAction::State, CompOption::Vector &) {
+  /* Holding the key down only toggles once: its repeats (which compiz
+   * spots) are taken and ignored. A new press still turns the overview
+   * around partway through opening or closing. */
+  auto initiate = [this] (CompAction *, CompAction::State, CompOption::Vector &options) {
+    if (CompOption::getBoolOptionNamed (options, "is_repeated", false))
+      return true;
     return toggle ();
   };
   optionSetInitiateKeyInitiate (initiate);
