@@ -943,6 +943,9 @@ VistaScreen::handleEvent (XEvent *event)
           now = Clock::now ();
           if (handleKey (event->xkey))
           {
+            /* Keyboard input takes over until the pointer moves again. */
+            hoverActive = false;
+            setHover (NULL);
             if (!highlight)
               resetBlink ();
             return;
