@@ -584,6 +584,8 @@ VistaScreen::pressBox (const XButtonEvent &event, SearchBox::Hit hit)
   {
     field.setCaret (pos, event.state & ShiftMask);
     dragging = true;
+    hoverActive = false;
+    setHover (NULL);
   }
   resetBlink ();
 }
@@ -1065,7 +1067,7 @@ VistaScreen::handleEvent (XEvent *event)
           }
           updateCursor ();
           /* Only once fully open and still. */
-          if (openness.done (now) && openness.target () == 1)
+          if (!dragging && openness.done (now) && openness.target () == 1)
           {
             hoverActive = true;
             Item *item = itemAt (event->xmotion.x_root, event->xmotion.y_root);
