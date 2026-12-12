@@ -309,6 +309,9 @@ VistaScreen::relayout (bool animate)
       frames.push_back (item.frame);
   }
   std::vector<Rect> slots = layout (frames, area, GAP);
+  /* If the search box and margins leave no grid, keep the real frames. */
+  if (slots.empty ())
+    slots = std::move (frames);
 
   float t = relayoutFade.current (now);
   size_t i = 0;
@@ -902,6 +905,8 @@ VistaScreen::handleEvent (XEvent *event)
           Window id = item ? item->id : None;
           if (id != pressed)
             return;
+          if (event->xbutton.button > Button3)
+            return;
           if (!item || event->xbutton.button == Button3)
             close ();
           else if (event->xbutton.button == Button1)
@@ -985,6 +990,8 @@ VistaScreen::donePaint ()
 
   /* Windows can move under a pointer that stays still. */
   updateCursor ();
+  if (grab && openness.done (now) && relayoutFade.done (now))
+    setHover (itemAt (pointerX, pointerY));
 
   if (moving)
     cScreen->damageScreen ();
