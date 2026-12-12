@@ -138,8 +138,39 @@ VistaScreen::VistaScreen (CompScreen *s) :
 
 VistaScreen::~VistaScreen ()
 {
-  if (grab)
-    screen->removeGrab (grab, NULL);
+  releaseGrab ();
+}
+
+void
+VistaScreen::releaseGrab ()
+{
+  if (!grab)
+    return;
+  XDestroyWindow (screen->dpy (), inputShield);
+  inputShield = None;
+  screen->removeGrab (grab, NULL);
+  grab = 0;
+}
+
+/* Cover the real application windows but leave Compiz's hot edges above
+ * the shield. New or raised clients can change the top of the stack. */
+void
+VistaScreen::stackInputShield ()
+{
+  if (!inputShield)
+    return;
+  const CompWindowList &windows = screen->windows ();
+  for (auto it = windows.rbegin (); it != windows.rend (); ++it)
+  {
+    CompWindow *w = *it;
+    if (w->destroyed () || !w->managed () || !w->isViewable ())
+      continue;
+    XWindowChanges changes {};
+    changes.sibling = ROOTPARENT (w);
+    changes.stack_mode = Above;
+    XConfigureWindow (screen->dpy (), inputShield, CWSibling | CWStackMode, &changes);
+    break;
+  }
 }
 
 bool
@@ -163,6 +194,16 @@ VistaScreen::open ()
   grab = screen->pushGrab (cursor, "vista");
   if (!grab)
     return false;
+
+  /* The grab redirects motion, but crossing a real frame boundary can
+   * still send enter/leave events to the app beneath the overview. */
+  XSetWindowAttributes attrs {};
+  attrs.override_redirect = True;
+  inputShield = XCreateWindow (screen->dpy (), screen->root (), 0, 0,
+                               screen->width (), screen->height (), 0, 0,
+                               InputOnly, CopyFromParent, CWOverrideRedirect, &attrs);
+  stackInputShield ();
+  XMapWindow (screen->dpy (), inputShield);
 
   now = Clock::now ();
   /* Reopening while it closes carries on from where it got to. */
@@ -222,8 +263,7 @@ VistaScreen::close ()
   if (!grab)
     return;
 
-  screen->removeGrab (grab, NULL);
-  grab = 0;
+  releaseGrab ();
 
   now = Clock::now ();
   hovered = highlight = None;
@@ -1348,6 +1388,10 @@ VistaWindow::windowNotify (CompWindowNotify n)
       break;
     case CompWindowNotifyMap:
       VistaScreen::get (screen)->windowMapped (window);
+      [[fallthrough]];
+    case CompWindowNotifyRestack:
+      if (window->managed ())
+        VistaScreen::get (screen)->stackInputShield ();
       break;
     default:
       break;

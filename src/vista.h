@@ -94,6 +94,7 @@ class VistaScreen :
     const vista::Offscreen::Behind *behind () const;
 
     void windowGone (CompWindow *);
+    void stackInputShield ();
     void windowMinimized (CompWindow *);
     void windowRestored (CompWindow *);
     void windowMapped (CompWindow *);
@@ -112,6 +113,7 @@ class VistaScreen :
     void fontChanged ();
     void relayout (bool animate);
     void finishClose ();
+    void releaseGrab ();
     void paintOverview (const GLMatrix &, const CompRect &clip);
     vista::Item *itemAt (int x, int y);
     void updateCursor ();
@@ -131,6 +133,7 @@ class VistaScreen :
     void activate (vista::Item &);
 
     CompScreen::GrabHandle grab;
+    Window inputShield = None;
     /* The cursor the grab shows. */
     Cursor cursor;
     bool shown;
