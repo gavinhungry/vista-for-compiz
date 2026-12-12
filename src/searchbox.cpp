@@ -30,6 +30,8 @@ const char *PLACEHOLDER = "Type to filter windows";
 const double FILL[3] = { 64 / 255.0, 64 / 255.0, 68 / 255.0 };
 const double FILL_HOVER[3] = { 74 / 255.0, 74 / 255.0, 78 / 255.0 };
 const double FILL_ALPHA = 0.92;
+/* A 1 px border a little darker than the fill, as GTK entries have. */
+const double BORDER[3] = { 40 / 255.0, 40 / 255.0, 44 / 255.0 };
 /* Text, the placeholder and icons are the foreground at this strength,
  * until focused or hovered. */
 const double DIM = 0.7;
@@ -176,7 +178,8 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
   cairo_surface_t *surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, w, h);
   cairo_t *cr = cairo_create (surface);
 
-  /* The pill: focused, tinted with the accent and ringed with it. */
+  /* The pill, with its border: focused, tinted with the accent, with a
+   * 1 px line in the accent just inside the border. */
   const double *fill = hover != Hit::Outside ? FILL_HOVER : FILL;
   double r = fill[0], g = fill[1], b = fill[2];
   if (focused)
@@ -188,11 +191,14 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
   roundedRect (cr, 0, 0, w, h, h / 2.0);
   cairo_set_source_rgba (cr, r, g, b, FILL_ALPHA);
   cairo_fill (cr);
+  cairo_set_line_width (cr, 1);
+  roundedRect (cr, 0.5, 0.5, w - 1, h - 1, (h - 1) / 2.0);
+  cairo_set_source_rgb (cr, BORDER[0], BORDER[1], BORDER[2]);
+  cairo_stroke (cr);
   if (focused)
   {
-    roundedRect (cr, 1, 1, w - 2, h - 2, (h - 2) / 2.0);
-    cairo_set_source_rgba (cr, accent[0], accent[1], accent[2], 0.8);
-    cairo_set_line_width (cr, 2);
+    roundedRect (cr, 1.5, 1.5, w - 3, h - 3, (h - 3) / 2.0);
+    cairo_set_source_rgb (cr, accent[0], accent[1], accent[2]);
     cairo_stroke (cr);
   }
 
