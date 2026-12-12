@@ -36,7 +36,8 @@ const char *VERTEX =
   "  gl_Position = projection * modelview * position;\n"
   "}\n";
 
-/* An area (box) filter: each pixel is the average of the texels under it,
+/* Enlarge with hardware bilinear filtering. For reductions use an area
+ * (box) filter: each pixel is the average of the texels under it,
  * weighted by how much of each it covers. Unlike sampling with bilinear
  * filtering or mipmaps, this adds no blur of its own. If an axis spans
  * more than 16 texels (including partial ones), sample the centers of 16
@@ -58,8 +59,10 @@ const char *FRAGMENT =
   "uniform vec4 frame;\n"
   "varying vec2 uv;\n"
   "varying vec2 behindUv;\n"
-  "void main ()\n"
+  "vec4 filteredColor ()\n"
   "{\n"
+  "  if (max (footprint.x, footprint.y) <= 1.0)\n"
+  "    return texture2D (texture0, uv);\n"
   "  vec2 lo = uv * size - footprint * 0.5;\n"
   "  vec2 hi = lo + footprint;\n"
   "  vec2 first = floor (lo);\n"
@@ -92,7 +95,11 @@ const char *FRAGMENT =
   "      total += w;\n"
   "    }\n"
   "  }\n"
-  "  vec4 color = sum / max (total, 1e-6);\n"
+  "  return sum / max (total, 1e-6);\n"
+  "}\n"
+  "void main ()\n"
+  "{\n"
+  "  vec4 color = filteredColor ();\n"
   "  vec2 at = uv * size;\n"
   "  if (behind > 0.5 && color.a > 0.004 &&\n"
   "      all (greaterThanEqual (at, frame.xy)) && all (lessThan (at, frame.zw)))\n"
@@ -178,7 +185,7 @@ Offscreen::update (CompWindow *w, bool stale)
     }
     glBindTexture (GL_TEXTURE_2D, fbo->tex ()->name ());
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glBindTexture (GL_TEXTURE_2D, 0);

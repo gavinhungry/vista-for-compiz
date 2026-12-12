@@ -13,8 +13,8 @@
 namespace vista
 {
 
-/* A window drawn at full size into a texture of its own, to be shrunk as one
- * picture. Drawn shrunk directly, its pieces (the contents and each part of
+/* A window drawn at full size into a texture of its own, to be scaled as one
+ * picture. Scaled directly, its pieces (the contents and each part of
  * its decoration) would each be filtered on their own, leaving seams and
  * bleeding between them. */
 class Offscreen
@@ -33,10 +33,9 @@ class Offscreen
     static CompRect captureRect (CompWindow *);
 
     /* Draws the window into the texture if it's `stale` or has changed
-     * size, then the texture at `dest` (in screen space, whole pixels), with
-     * each screen pixel the average of the texture pixels it covers, and
-     * `behind` (if any) behind its translucent parts. Returns false if it couldn't be drawn this way, for the caller to
-     * draw the window directly. Call while painting. */
+     * size, then the texture at `dest` (in screen space, whole pixels)
+     * with `behind` (if any) behind its translucent parts. Returns false
+     * if the caller should draw the window directly. Call while painting. */
     bool paint (CompWindow *, bool stale, const GLMatrix &transform,
                 const CompRect &dest, float opacity, const Behind *behind);
 

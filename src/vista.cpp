@@ -1256,9 +1256,9 @@ VistaWindow::glPaint (const GLWindowPaintAttrib &attrib, const GLMatrix &transfo
     CompRect frame = window->borderRect ();
     float scale = r.width / std::max (frame.width (), 1);
 
-    /* Shrunk, it's drawn at full size offscreen, then scaled as one
-     * picture. */
-    if (scale < 0.99f && vs->optionGetSmoothScaling ())
+    /* Always enlarge the frame and content together so hover zoom can't
+     * open a seam between them. Smooth scaling controls reductions only. */
+    if (scale > 1.0f || (scale < 1.0f && vs->optionGetSmoothScaling ()))
     {
       CompRect capture = Offscreen::captureRect (window);
       CompRect dest (std::round (r.x + (capture.x () - frame.x ()) * scale),
