@@ -30,7 +30,9 @@ const float HOVER_LIFT = 12;
 /* Space around the grid, and between windows in it. */
 const int PADDING = 48;
 const int GAP = 24;
-/* Space above and below the filter box, which sits above the grid. */
+/* Space above the filter box, as in GNOME Shell, and between it and the
+ * grid below. */
+const int SEARCH_TOP = 12;
 const int SEARCH_MARGIN = 24;
 /* The caret's blink, on and off, as GTK's, which stops after a while
  * without typing. */
@@ -150,10 +152,10 @@ VistaScreen::open ()
     work = output.workArea () & output;
     int searchWidth = std::max (std::min (SearchBox::WIDTH, work.width () - 2 * PADDING), 1);
     searchBox.place (CompRect (work.x1 () + (work.width () - searchWidth) / 2,
-                               work.y1 () + SEARCH_MARGIN, searchWidth,
+                               work.y1 () + SEARCH_TOP, searchWidth,
                                SearchBox::HEIGHT));
     area = Rect { work.x1 () + PADDING,
-                  work.y1 () + 2 * SEARCH_MARGIN + SearchBox::HEIGHT,
+                  work.y1 () + SEARCH_TOP + SearchBox::HEIGHT + SEARCH_MARGIN,
                   work.x2 () - PADDING, work.y2 () - PADDING };
 
     items.clear ();

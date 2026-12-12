@@ -15,10 +15,10 @@ namespace
 /* The icons sit at the centers of the pill's rounded ends, the text a gap
  * away from them. Without the clear button, the text ends PADDING from the
  * right edge. */
-const int ICON_SIZE = 12;
+const int ICON_SIZE = 13;
 const int TEXT_GAP = 8;
 const int PADDING = 14;
-const double FONT_SIZE = 11.5;
+const double FONT_SIZE = 12;
 /* The space between the clear button's round highlight on hover and the
  * pill's edge, all the way round its end. */
 const double CLEAR_HIGHLIGHT_GAP = 5;
@@ -32,7 +32,8 @@ const char *PLACEHOLDER = "Type to filter windows";
 const double FILL[3] = { 58 / 255.0, 58 / 255.0, 62 / 255.0 };
 const double FILL_HOVER[3] = { 68 / 255.0, 68 / 255.0, 72 / 255.0 };
 const double FILL_ALPHA = 0.92;
-/* A 1 px border a little darker than the fill, as GTK entries have. */
+/* While focused, a 1 px border a little darker than the fill, as GTK
+ * entries have. */
 const double BORDER[3] = { 48 / 255.0, 48 / 255.0, 52 / 255.0 };
 /* Text, the placeholder and icons are the foreground at this strength,
  * until focused or hovered. */
@@ -68,26 +69,30 @@ setForeground (cairo_t *cr, double alpha)
   cairo_set_source_rgba (cr, FOREGROUND[0], FOREGROUND[1], FOREGROUND[2], alpha);
 }
 
-/* A magnifying glass: a lens with a handle down to the right, about
- * ICON_SIZE across, centered at (cx, cy). */
+/* The icons are drawn with 2 px lines, about their centers (cx, cy),
+ * which are on pixel corners: the lens's edges and the lines' ends land
+ * on whole pixels, so they stay sharp. */
+
+/* A magnifying glass: a lens with a handle down to the right, ICON_SIZE
+ * across. */
 void
 searchIcon (cairo_t *cr, double cx, double cy)
 {
-  cairo_set_line_width (cr, 1.5);
+  cairo_set_line_width (cr, 2);
   cairo_set_line_cap (cr, CAIRO_LINE_CAP_ROUND);
   cairo_new_path (cr);
-  cairo_arc (cr, cx - 1, cy - 1, 3.75, 0, 2 * M_PI);
+  cairo_arc (cr, cx - 1, cy - 1, 4, 0, 2 * M_PI);
   cairo_stroke (cr);
-  cairo_move_to (cr, cx + 1.9, cy + 1.9);
-  cairo_line_to (cr, cx + 4.75, cy + 4.75);
+  cairo_move_to (cr, cx + 2, cy + 2);
+  cairo_line_to (cr, cx + 5, cy + 5);
   cairo_stroke (cr);
 }
 
-/* A plain cross, centered at (cx, cy). */
+/* A plain cross, 10 px across. */
 void
 clearIcon (cairo_t *cr, double cx, double cy)
 {
-  cairo_set_line_width (cr, 1.5);
+  cairo_set_line_width (cr, 2);
   cairo_set_line_cap (cr, CAIRO_LINE_CAP_ROUND);
   cairo_new_path (cr);
   cairo_move_to (cr, cx - 4, cy - 4);
@@ -181,8 +186,10 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
   cairo_surface_t *surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, w, h);
   cairo_t *cr = cairo_create (surface);
 
-  /* The pill, with its border: focused, tinted with the accent, with a
-   * 1 px line in the accent just inside the border. */
+  /* The pill. Focused, it's tinted with the accent and has a border, with
+   * a 1 px line in the accent just inside it; the fill then stops at the
+   * border's middle, so the border alone makes the edge, as strong round
+   * the ends as along the straight sides. */
   const double *fill = hover != Hit::Outside ? FILL_HOVER : FILL;
   double r = fill[0], g = fill[1], b = fill[2];
   if (focused)
@@ -191,19 +198,22 @@ SearchBox::update (const Field &field, bool focused, bool caretOn, Hit hover,
     g = FILL[1] * 0.95 + accent[1] * 0.05;
     b = FILL[2] * 0.95 + accent[2] * 0.05;
   }
-  roundedRect (cr, 0, 0, w, h, h / 2.0);
+  if (focused)
+    roundedRect (cr, 0.5, 0.5, w - 1, h - 1, (h - 1) / 2.0);
+  else
+    roundedRect (cr, 0, 0, w, h, h / 2.0);
   cairo_set_source_rgba (cr, r, g, b, FILL_ALPHA);
-  cairo_fill (cr);
-  cairo_set_line_width (cr, 1);
-  roundedRect (cr, 0.5, 0.5, w - 1, h - 1, (h - 1) / 2.0);
-  cairo_set_source_rgb (cr, BORDER[0], BORDER[1], BORDER[2]);
-  cairo_stroke (cr);
+  cairo_fill_preserve (cr);
   if (focused)
   {
+    cairo_set_line_width (cr, 1);
+    cairo_set_source_rgb (cr, BORDER[0], BORDER[1], BORDER[2]);
+    cairo_stroke (cr);
     roundedRect (cr, 1.5, 1.5, w - 3, h - 3, (h - 3) / 2.0);
     cairo_set_source_rgb (cr, accent[0], accent[1], accent[2]);
     cairo_stroke (cr);
   }
+  cairo_new_path (cr);
 
   double foreground = focused ? 1 : DIM;
   double iconCenter = h / 2.0;
