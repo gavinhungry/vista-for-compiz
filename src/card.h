@@ -29,7 +29,7 @@ class Card
     void draw (const GLMatrix &transform, const RectF &rect, const RectF &base,
                float opacity) const;
 
-    /* Makes the next render draw it again, for a new title. */
+    /* Makes the next render draw it again, for a new title or icon. */
     void invalidate () { width = height = 0; }
 
   private:

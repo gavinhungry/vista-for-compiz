@@ -1024,7 +1024,17 @@ VistaScreen::handleEvent (XEvent *event)
         break;
 
       case PropertyNotify:
-        if (event->xproperty.atom == XA_WM_NAME || event->xproperty.atom == Atoms::wmName ||
+        if (event->xproperty.atom == Atoms::wmIcon)
+        {
+          Item *item = findItem (event->xproperty.window);
+          if (item && item->card)
+          {
+            item->card->invalidate ();
+            if (item->matching)
+              cScreen->damageScreen ();
+          }
+        }
+        else if (event->xproperty.atom == XA_WM_NAME || event->xproperty.atom == Atoms::wmName ||
             event->xproperty.atom == XA_WM_CLASS)
         {
           if (Item *item = findItem (event->xproperty.window))
