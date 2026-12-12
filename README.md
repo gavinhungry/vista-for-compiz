@@ -94,7 +94,8 @@ Development
 `dev.sh` runs the plugin in compiz on a throwaway Xvfb display (`:9`), with
 software OpenGL, a wallpaper and a few test windows (one minimized), so it can
 be tried without touching the real session. Compiz loads its default plugins
-there too, with settings kept under `build/run/config`.
+there too, with settings kept under `build/run/config`. Stopping the test
+session uses Linux pidfds (Linux 5.3 or later and Python 3.9 or later).
 
 ```
 ./dev.sh build              build build/libvista.so

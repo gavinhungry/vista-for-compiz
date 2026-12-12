@@ -59,36 +59,52 @@ build() {
 spawn() {
   local name=$1
   shift
-  setsid "$@" > "$run_dir/$name.log" 2>&1 < /dev/null &
-  echo $! >> "$run_dir/pids"
-}
-
-any_alive() {
-  local pid
-  for pid; do
-    kill -0 "$pid" 2> /dev/null && return 0
-  done
-  return 1
+  local token
+  read -r token < /proc/sys/kernel/random/uuid
+  VISTA_TEST_ID=$token setsid "$@" > "$run_dir/$name.log" 2>&1 < /dev/null &
+  echo "$! $token" >> "$run_dir/pids"
 }
 
 stop() {
   [[ -f $run_dir/pids ]] || return 0
-  local pids
-  pids=$(tac "$run_dir/pids")
-  kill $pids 2> /dev/null || true
-  # Wait for them to go, so the display is free for the next start.
-  local tries=50
-  while ((tries--)) && any_alive $pids; do
-    sleep 0.1
-  done
-  kill -9 $pids 2> /dev/null || true
+  # Only stop processes carrying the original launch token. Signal via
+  # pidfds so even a PID recycled after the check can't hit a new process.
+  python3 - "$run_dir/pids" << 'PY'
+import os, select, signal, sys, time
+from pathlib import Path
+
+pending = set()
+for line in reversed(Path(sys.argv[1]).read_text().splitlines()):
+    fields = line.split()
+    if len(fields) != 2 or not fields[0].isdigit():
+        continue
+    pid, token = fields
+    try:
+        fd = os.pidfd_open(int(pid))
+        env = Path(f'/proc/{pid}/environ').read_bytes().split(b'\0')
+        if f'VISTA_TEST_ID={token}'.encode() in env:
+            signal.pidfd_send_signal(fd, signal.SIGTERM)
+            pending.add(fd)
+    except (FileNotFoundError, ProcessLookupError, PermissionError):
+        continue
+
+deadline = time.monotonic() + 5
+while pending and (remaining := deadline - time.monotonic()) > 0:
+    exited, _, _ = select.select(list(pending), [], [], remaining)
+    pending.difference_update(exited)
+for fd in pending:
+    try:
+        signal.pidfd_send_signal(fd, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+PY
   rm -f "$run_dir/pids"
 }
 
 wait_for() {
   local tries=50
   until "$@" > /dev/null 2>&1; do
-    ((--tries)) || { echo "timed out waiting for: $*" >&2; exit 1; }
+    ((--tries)) || { echo "timed out waiting for: $*" >&2; return 1; }
     sleep 0.1
   done
 }
