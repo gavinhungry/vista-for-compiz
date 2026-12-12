@@ -65,7 +65,7 @@ windowTitle (Window id)
 }
 
 void
-Card::render (CompWindow *window, int w, int h)
+Card::render (CompWindow *window, const std::string &title, int w, int h)
 {
   w = std::max (w, 1);
   h = std::max (h, 1);
@@ -122,7 +122,6 @@ Card::render (CompWindow *window, int w, int h)
   pango_font_description_set_absolute_size (font, FONT_SIZE * PANGO_SCALE);
   pango_layout_set_font_description (layout, font);
   pango_font_description_free (font);
-  std::string title = windowTitle (window->id ());
   pango_layout_set_text (layout, title.c_str (), -1);
   pango_layout_set_width (layout, std::max (w - 2 * TEXT_PADDING, 1) * PANGO_SCALE);
   pango_layout_set_ellipsize (layout, PANGO_ELLIPSIZE_END);

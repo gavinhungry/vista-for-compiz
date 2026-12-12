@@ -21,7 +21,7 @@ class Card
   public:
     /* Draws the card for `window` at `width` x `height`, if it isn't
      * already that size. */
-    void render (CompWindow *window, int width, int height);
+    void render (CompWindow *window, const std::string &title, int width, int height);
 
     /* Draws it at `rect`. The background grows with the hover lift; the
      * icon and title stay at `base`, the size they were drawn at, so they

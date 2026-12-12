@@ -52,14 +52,32 @@ toChars (const std::string &text)
 
 }
 
-bool
-matches (const std::string &query, const std::vector<std::string> &names)
+std::string
+filterQuery (const std::string &text)
 {
-  std::string q = folded (trimmed (query));
-  if (q.empty ())
+  return folded (trimmed (text));
+}
+
+void
+WindowNames::setTitle (const std::string &text)
+{
+  original = text;
+  foldedTitle = folded (text);
+}
+
+void
+WindowNames::addApplication (const std::string &name)
+{
+  applications.push_back (folded (name));
+}
+
+bool
+WindowNames::matches (const std::string &query) const
+{
+  if (query.empty () || foldedTitle.find (query) != std::string::npos)
     return true;
-  return std::any_of (names.begin (), names.end (), [&q] (const std::string &name) {
-    return folded (name).find (q) != std::string::npos;
+  return std::any_of (applications.begin (), applications.end (), [&query] (const std::string &name) {
+    return name.find (query) != std::string::npos;
   });
 }
 

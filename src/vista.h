@@ -46,7 +46,7 @@ struct Item
   /* Shown as a card while minimized. */
   std::shared_ptr<Card> card;
   /* Its title and application names, for the filter. */
-  std::vector<std::string> names;
+  WindowNames names;
   /* Whether it matches the filter, and its fade in and out as that
    * changes. */
   bool matching = true;
@@ -118,7 +118,7 @@ class VistaScreen :
     void setHover (vista::Item *);
     void setHighlight (Window);
     void updateLifts ();
-    void updateFilter ();
+    void updateFilter (vista::Item *changedItem = NULL);
     /* The slots of the items matching the filter, and those items. */
     std::vector<vista::RectF> slots (std::vector<vista::Item *> &which);
     void moveHighlight (vista::Direction);
@@ -146,6 +146,7 @@ class VistaScreen :
     vista::SearchBox searchBox;
     /* The filter's text. */
     vista::Field field;
+    std::string query;
     vista::Typing typing;
     /* The part of the box under the mouse, and the one pressed. */
     vista::SearchBox::Hit searchHover = vista::SearchBox::Hit::Outside;

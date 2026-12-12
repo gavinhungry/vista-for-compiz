@@ -49,10 +49,11 @@ const float CARD_START_SCALE = 0.3f;
 
 
 /* What the filter matches a window by: its title and application names. */
-std::vector<std::string>
+WindowNames
 windowNames (CompWindow *w)
 {
-  std::vector<std::string> names { windowTitle (w->id ()) };
+  WindowNames names;
+  names.setTitle (windowTitle (w->id ()));
   XClassHint hint;
   if (XGetClassHint (screen->dpy (), w->id (), &hint))
   {
@@ -60,7 +61,7 @@ windowNames (CompWindow *w)
     {
       if (name)
       {
-        names.push_back (name);
+        names.addApplication (name);
         XFree (name);
       }
     }
@@ -176,6 +177,7 @@ VistaScreen::open ()
       addItem (std::move (item));
     }
     field.clear ();
+    query.clear ();
     typing.reset ();
     relayout (false);
     for (Item &item : items)
@@ -329,15 +331,13 @@ VistaScreen::relayout (bool animate)
 
 /* Shows only the windows matching the filter's text. */
 void
-VistaScreen::updateFilter ()
+VistaScreen::updateFilter (Item *changedItem)
 {
-  std::string query = field.utf8 ();
   bool changed = false;
-  for (Item &item : items)
-  {
-    bool match = matches (query, item.names);
+  auto update = [&] (Item &item) {
+    bool match = item.names.matches (query);
     if (match == item.matching)
-      continue;
+      return;
     item.matching = match;
     item.shown.retarget (match ? 1 : 0, optionGetAnimations (), RELAYOUT, now);
     changed = true;
@@ -345,6 +345,14 @@ VistaScreen::updateFilter ()
       hovered = None;
     if (!match && highlight == item.id)
       highlight = None;
+  };
+  if (changedItem)
+    update (*changedItem);
+  else
+  {
+    query = filterQuery (field.utf8 ());
+    for (Item &item : items)
+      update (item);
   }
   if (changed)
   {
@@ -837,7 +845,7 @@ VistaScreen::windowMapped (CompWindow *w)
   item.frame = Rect { r.x1 (), r.y1 (), r.x2 (), r.y2 () };
   item.from = item.to = item.prevTo = toRectF (r);
   item.names = windowNames (w);
-  item.matching = matches (field.utf8 (), item.names);
+  item.matching = item.names.matches (query);
   item.shown = Fade (item.matching ? 1 : 0);
   addItem (std::move (item));
   relayout (optionGetAnimations ());
@@ -947,16 +955,22 @@ VistaScreen::handleEvent (XEvent *event)
         break;
 
       case PropertyNotify:
-        if (event->xproperty.atom == XA_WM_NAME || event->xproperty.atom == Atoms::wmName)
+        if (event->xproperty.atom == XA_WM_NAME || event->xproperty.atom == Atoms::wmName ||
+            event->xproperty.atom == XA_WM_CLASS)
         {
           if (Item *item = findItem (event->xproperty.window))
           {
             now = Clock::now ();
             if (CompWindow *w = screen->findWindow (item->id))
-              item->names = windowNames (w);
-            if (item->card)
-              item->card->invalidate ();
-            updateFilter ();
+            {
+              if (event->xproperty.atom == XA_WM_CLASS)
+                item->names = windowNames (w);
+              else
+                item->names.setTitle (windowTitle (item->id));
+              if (item->card)
+                item->card->invalidate ();
+              updateFilter (item);
+            }
           }
         }
         break;
@@ -1063,7 +1077,8 @@ VistaScreen::glPaintOutput (const GLScreenPaintAttrib &attrib,
     CompWindow *w = item.card ? screen->findWindow (item.id) : NULL;
     if (!w)
       continue;
-    item.card->render (w, std::round (item.to.width), std::round (item.to.height));
+    item.card->render (w, item.names.title (), std::round (item.to.width),
+                       std::round (item.to.height));
     item.card->draw (sTransform, itemRect (item), baseRect (item), itemOpacity (item));
   }
 

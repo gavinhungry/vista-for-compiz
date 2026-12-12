@@ -8,10 +8,21 @@
 namespace vista
 {
 
-/* Whether a window matches the filter `query`: any of `names` (its title
- * and application names) contains it, ignoring case and the spaces around
- * it. An empty query matches everything. All UTF-8. */
-bool matches (const std::string &query, const std::vector<std::string> &names);
+/* Trim and fold once per edit, then compare against cached UTF-8 names. */
+std::string filterQuery (const std::string &text);
+
+class WindowNames
+{
+  public:
+    void setTitle (const std::string &text);
+    const std::string &title () const { return original; }
+    void addApplication (const std::string &name);
+    bool matches (const std::string &query) const;
+
+  private:
+    std::string original, foldedTitle;
+    std::vector<std::string> applications;
+};
 
 /* Single-line text with a caret and selection, counted in characters
  * (Unicode code points). The selection runs from the anchor to the

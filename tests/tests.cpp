@@ -202,23 +202,34 @@ entryIsTopRowNearestTheMiddle ()
 void
 emptyQueryMatchesEverything ()
 {
-  CHECK (matches ("", { "Anything", "app" }));
-  CHECK (matches ("  ", { "", "" }));
+  WindowNames names;
+  CHECK (names.matches (filterQuery ("  ")));
+  names.setTitle ("Anything");
+  CHECK (names.matches (filterQuery ("")));
 }
 
 void
 matchesTitleIgnoringCase ()
 {
-  CHECK (matches ("readme", { "README.md - Visual Studio Code", "code" }));
-  CHECK (!matches ("notes", { "README.md - Visual Studio Code", "code" }));
-  CHECK (matches ("ÄRGER", { "Ärger.txt", "gedit" }));
+  WindowNames names;
+  names.setTitle ("README.md - Visual Studio Code");
+  CHECK (names.matches (filterQuery ("readme")));
+  CHECK (!names.matches (filterQuery ("notes")));
+  names.setTitle ("Ärger.txt");
+  CHECK (!names.matches (filterQuery ("readme")));
+  CHECK (names.matches (filterQuery ("A\u0308RGER")));
+  CHECK (names.title () == "Ärger.txt");
 }
 
 void
 matchesApplicationName ()
 {
-  CHECK (matches ("term", { "~/devel", "xfce4-terminal", "Xfce4-terminal" }));
-  CHECK (matches (" code ", { "main.rs", "Code" }));
+  WindowNames names;
+  names.addApplication ("Xfce4-terminal");
+  names.addApplication ("Code");
+  names.setTitle ("main.rs");
+  CHECK (names.matches (filterQuery ("term")));
+  CHECK (names.matches (filterQuery (" code ")));
 }
 
 std::pair<size_t, size_t>
