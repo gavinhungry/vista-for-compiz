@@ -1311,8 +1311,15 @@ VistaWindow::damageRect (bool initial, const CompRect &rect)
    * replaces this window, so its original position needs no repaint. */
   if (!(vs->cScreen->damageMask () & COMPOSITE_SCREEN_DAMAGE_ALL_MASK) &&
       vs->itemOpacity (*item))
-    vs->cScreen->damageRegion (previewRect (vs->itemRect (*item), window->borderRect (),
-                                           window->outputRect ()));
+  {
+    /* Compiz reports damage relative to the inside of the X border.
+     * The first capture also needs the decoration and shadow. */
+    const CompWindow::Geometry &g = window->geometry ();
+    CompRect source = initial ? window->outputRect () :
+      CompRect (g.x () + g.border () + rect.x (), g.y () + g.border () + rect.y (),
+                rect.width (), rect.height ());
+    vs->cScreen->damageRegion (previewRect (vs->itemRect (*item), window->borderRect (), source));
+  }
   return true;
 }
 
