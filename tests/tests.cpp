@@ -221,6 +221,54 @@ neighborsStayInRowOrFindNearestRow ()
 }
 
 void
+neighborsPreferCenterAlignment ()
+{
+  Layout right {
+    { { 0, 0, 500, 800 }, { 624, 0, 924, 500 }, { 524, 524, 1024, 800 } },
+    { { 0 }, { 1, 2 } }, true
+  };
+  /* The narrower preview is better aligned, even when it's below. */
+  CHECK (neighbor (right, 0, Direction::Right) == 1);
+  Layout reflected {
+    { { 0, 0, 500, 800 }, { 624, 300, 924, 800 }, { 524, 0, 1024, 276 } },
+    { { 0 }, { 2, 1 } }, true
+  };
+  CHECK (neighbor (reflected, 0, Direction::Right) == 1);
+
+  Layout left {
+    { { 524, 0, 1024, 800 }, { 100, 0, 400, 500 }, { 0, 524, 500, 800 } },
+    { { 1, 2 }, { 0 } }, true
+  };
+  CHECK (neighbor (left, 0, Direction::Left) == 1);
+
+  for (Layout *g : { &right, &left })
+  {
+    g->columns = false;
+    for (Rect &r : g->slots)
+      r = Rect { r.top, r.left, r.bottom, r.right };
+  }
+  CHECK (neighbor (right, 0, Direction::Down) == 1);
+  CHECK (neighbor (left, 0, Direction::Up) == 1);
+}
+
+void
+neighborsBreakAlignmentTies ()
+{
+  Layout g {
+    { { 0, 0, 500, 800 }, { 624, 0, 924, 388 }, { 524, 412, 1024, 800 } },
+    { { 0 }, { 1, 2 } }, true
+  };
+  /* Equal center distances favor the nearer edge, then visual order. */
+  CHECK (neighbor (g, 0, Direction::Right) == 2);
+  g.slots[1] = Rect { 524, 0, 1024, 388 };
+  CHECK (neighbor (g, 0, Direction::Right) == 1);
+
+  /* The preview with the closer center only touches the starting slot. */
+  g.slots = { { 0, 190, 500, 210 }, { 524, 0, 1024, 190 }, { 524, 200, 1024, 800 } };
+  CHECK (neighbor (g, 0, Direction::Right) == 2);
+}
+
+void
 entryIsTopRowNearestTheMiddle ()
 {
   CHECK (entryPoint (grid (), 200) == 1);
@@ -484,6 +532,8 @@ main ()
     panelFadeFollowsTransitionLinearly,
     layoutOrderIsRowsThenColumns,
     neighborsStayInRowOrFindNearestRow,
+    neighborsPreferCenterAlignment,
+    neighborsBreakAlignmentTies,
     entryIsTopRowNearestTheMiddle,
     ultrawideStack,
     stackOnLeft,

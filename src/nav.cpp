@@ -36,8 +36,8 @@ neighbor (const Layout &grid, int from, Direction direction)
 
     if (i + step < 0 || i + step >= (int) grid.lines.size ())
       return -1;
-    /* Across lines, favor overlap, then the nearest facing edge and
-     * closest center. Visual order breaks ties to the left or above. */
+    /* Across lines, favor overlap, then the closest perpendicular center
+     * and nearest facing edge. Visual order breaks ties to the left or above. */
     const Rect &a = grid.slots[from];
     auto rank = [&] (size_t index) {
       const Rect &b = grid.slots[index];
@@ -47,8 +47,8 @@ neighbor (const Layout &grid, int from, Direction direction)
       int end = horizontal ? a.bottom : a.right;
       int distance = horizontal ? (step > 0 ? b.left - a.right : a.left - b.right)
                                 : (step > 0 ? b.top - a.bottom : a.top - b.bottom);
-      return std::make_tuple (hi <= start || lo >= end, distance,
-                              std::abs (lo + hi - start - end));
+      return std::make_tuple (hi <= start || lo >= end,
+                              std::abs (lo + hi - start - end), distance);
     };
     const auto &adjacent = grid.lines[i + step];
     return *std::min_element (adjacent.begin (), adjacent.end (),
